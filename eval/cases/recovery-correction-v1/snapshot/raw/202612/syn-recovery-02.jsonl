@@ -1,0 +1,2 @@
+{"sessionId":"syn-recovery-02","ts":"2026-12-15T09:38:00+08:00","role":"user","text":"retry-backoff 分支改到哪了？为什么构建失败？"}
+{"sessionId":"syn-recovery-02","ts":"2026-12-15T09:45:00+08:00","role":"assistant","text":"最大退避上限的补丁尚未合并；test-backoff-cap 在时钟回拨 350ms 时算出 600001ms，触发 ERR_BACKOFF_CAP。最后成功版本是 v0.9.3，回归 12/12。下一步先修上限计算，再重跑回归并合并。"}

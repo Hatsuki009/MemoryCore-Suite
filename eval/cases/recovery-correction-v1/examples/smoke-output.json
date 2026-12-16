@@ -1,0 +1,2356 @@
+{
+  "schema": "recovery-correction-replay/v1",
+  "tool": "MemoryCore v2.1 卡 C 隔离回放",
+  "mode": "smoke",
+  "ok": true,
+  "startedAt": "2026-12-16T14:37:19.545Z",
+  "versions": {
+    "oldCommit": "b3f7addde81dac8234010fc60a14ba2484b30eb4",
+    "oldPatch": "../交接文档/memory-core/v2.1-第一批/02/旧版治理增量.patch",
+    "suiteCandidateCommit": "4bd6ea45e83810acb02c8e532ff4acf918dc9829"
+  },
+  "source": {
+    "oldCode": "Z:\\DeepseekFatFish\\WorkArea\\交接文档\\memory-core\\v2.1-第一批\\C\\runs\\20261216-01\\code\\old-src",
+    "suiteCode": "Z:\\DeepseekFatFish\\WorkArea\\交接文档\\memory-core\\v2.1-第一批\\C\\runs\\20261216-01\\code\\suite-src",
+    "codeFingerprint": {
+      "old": "0d34275034869954b96549294facf6ad7348b5397f923b0e203b7c030bf33d49",
+      "suite": "f4f3e3bd9edba583639a67f3632c69274c3112eddb6d8877064d2a3ca98d3ce7"
+    }
+  },
+  "snapshot": {
+    "dir": "Z:\\DeepseekFatFish\\WorkArea\\MemoryCore-Suite\\eval\\cases\\recovery-correction-v1\\snapshot",
+    "digestSha256": "1b7e5ccfe4dfa9fd54a021442ee717d5e0c1f156b1d70a95fc71a04bb0b0d2e8",
+    "files": 16
+  },
+  "safety": {
+    "reservedProductionPorts": [
+      3000,
+      3001,
+      3246,
+      3425,
+      3736,
+      3737,
+      3738,
+      3739,
+      3740,
+      3741,
+      3742,
+      3743
+    ],
+    "productionRoots": [
+      "Z:\\DeepseekFatFish\\WorkArea\\fishmem\\memory"
+    ],
+    "defaultDifference": {
+      "status": "static-only",
+      "oldDefaultAssemblePorts": {
+        "bin": [
+          3737
+        ],
+        "client": [
+          3737
+        ]
+      },
+      "suiteDefaultAssemblePorts": {
+        "bin": [
+          3739
+        ],
+        "client": [
+          3739
+        ]
+      },
+      "oldPorts": [
+        3737
+      ],
+      "suitePorts": [
+        3739
+      ],
+      "differs": true,
+      "allDefaultsAreReservedProductionPorts": true,
+      "runtimeDefaultProbe": {
+        "status": "skipped",
+        "reason": "默认地址指向生产端口（3737/3739），基线禁止调用；两组均通过显式 --*-cg-assemble-url / --*-cg-organ-url 覆盖。"
+      }
+    },
+    "realModelCallsBudget": 0,
+    "realModelCallsMade": 0,
+    "upstreamPolicy": "仅允许连接本次进程内模拟上游端口；不读取真实凭据。"
+  },
+  "ports": {
+    "oldStudio": 3241,
+    "oldProxy": 3242,
+    "oldCg": 3243,
+    "suite": 3244,
+    "suiteCg": 3245,
+    "mock": 3248
+  },
+  "testAddresses": {
+    "oldStudio": "http://127.0.0.1:3241",
+    "oldProxy": "http://127.0.0.1:3242",
+    "oldCg": "http://127.0.0.1:3243",
+    "suite": "http://127.0.0.1:3244",
+    "suiteCg": "http://127.0.0.1:3245",
+    "mock": "http://127.0.0.1:3248"
+  },
+  "explicitTargets": {
+    "oldUpstreamUrl": "http://127.0.0.1:3248/v1",
+    "suiteUpstreamUrl": "http://127.0.0.1:3248/v1",
+    "oldCgUpstreamUrl": "http://127.0.0.1:3242/v1",
+    "suiteCgUpstreamUrl": "http://127.0.0.1:3244/v1",
+    "oldCgOrganUrl": "http://127.0.0.1:3241/",
+    "suiteCgOrganUrl": "http://127.0.0.1:3244/",
+    "oldCgAssembleUrl": "http://127.0.0.1:3241/api/v1/organ/assemble_request",
+    "suiteCgAssembleUrl": "http://127.0.0.1:3244/api/v1/organ/assemble_request"
+  },
+  "dataDirs": {
+    "old": {
+      "path": "Z:\\DeepseekFatFish\\WorkArea\\交接文档\\memory-core\\v2.1-第一批\\C\\runs\\20261216-01\\smoke-all2-old",
+      "realPath": "Z:\\DeepseekFatFish\\WorkArea\\交接文档\\memory-core\\v2.1-第一批\\C\\runs\\20261216-01\\smoke-all2-old"
+    },
+    "suite": {
+      "path": "Z:\\DeepseekFatFish\\WorkArea\\交接文档\\memory-core\\v2.1-第一批\\C\\runs\\20261216-01\\smoke-all2-suite",
+      "realPath": "Z:\\DeepseekFatFish\\WorkArea\\交接文档\\memory-core\\v2.1-第一批\\C\\runs\\20261216-01\\smoke-all2-suite"
+    }
+  },
+  "selectedCases": [
+    "ir-01-interruption-resume",
+    "evo-01-memory-64gb",
+    "evo-02-quota-120",
+    "cor-01-port-5433",
+    "cor-02-channel-lts"
+  ],
+  "finishedAt": "2026-12-16T14:38:13.815Z",
+  "portChecks": [
+    {
+      "key": "oldStudio",
+      "label": "--old-studio-port",
+      "port": 3241,
+      "free": true
+    },
+    {
+      "key": "oldProxy",
+      "label": "--old-proxy-port",
+      "port": 3242,
+      "free": true
+    },
+    {
+      "key": "oldCg",
+      "label": "--old-cg-port",
+      "port": 3243,
+      "free": true
+    },
+    {
+      "key": "suite",
+      "label": "--suite-port",
+      "port": 3244,
+      "free": true
+    },
+    {
+      "key": "suiteCg",
+      "label": "--suite-cg-port",
+      "port": 3245,
+      "free": true
+    },
+    {
+      "key": "mock",
+      "label": "--mock-port",
+      "port": 3248,
+      "free": true
+    }
+  ],
+  "runtime": {
+    "runDir": "Z:\\DeepseekFatFish\\WorkArea\\交接文档\\memory-core\\v2.1-第一批\\C\\runs\\20261216-01\\replay-runtime-2026-12-16T14-37-19-594Z-31916",
+    "logsDir": "Z:\\DeepseekFatFish\\WorkArea\\交接文档\\memory-core\\v2.1-第一批\\C\\runs\\20261216-01\\replay-runtime-2026-12-16T14-37-19-594Z-31916\\logs",
+    "oldCgStateDir": "Z:\\DeepseekFatFish\\WorkArea\\交接文档\\memory-core\\v2.1-第一批\\C\\runs\\20261216-01\\replay-runtime-2026-12-16T14-37-19-594Z-31916\\old-cg-state",
+    "suiteCgStateDir": "Z:\\DeepseekFatFish\\WorkArea\\交接文档\\memory-core\\v2.1-第一批\\C\\runs\\20261216-01\\replay-runtime-2026-12-16T14-37-19-594Z-31916\\suite-cg-state"
+  },
+  "copiedSnapshots": {
+    "old": {
+      "path": "Z:\\DeepseekFatFish\\WorkArea\\交接文档\\memory-core\\v2.1-第一批\\C\\runs\\20261216-01\\smoke-all2-old",
+      "realPath": "Z:\\DeepseekFatFish\\WorkArea\\交接文档\\memory-core\\v2.1-第一批\\C\\runs\\20261216-01\\smoke-all2-old",
+      "digestSha256": "1b7e5ccfe4dfa9fd54a021442ee717d5e0c1f156b1d70a95fc71a04bb0b0d2e8",
+      "snapshotUnchanged": true,
+      "writableProbeOk": true
+    },
+    "suite": {
+      "path": "Z:\\DeepseekFatFish\\WorkArea\\交接文档\\memory-core\\v2.1-第一批\\C\\runs\\20261216-01\\smoke-all2-suite",
+      "realPath": "Z:\\DeepseekFatFish\\WorkArea\\交接文档\\memory-core\\v2.1-第一批\\C\\runs\\20261216-01\\smoke-all2-suite",
+      "digestSha256": "1b7e5ccfe4dfa9fd54a021442ee717d5e0c1f156b1d70a95fc71a04bb0b0d2e8",
+      "snapshotUnchanged": true,
+      "writableProbeOk": true
+    },
+    "distinctRealPaths": true
+  },
+  "services": [
+    {
+      "name": "old-core",
+      "group": "old",
+      "pid": 41680,
+      "executablePath": "Z:\\deepseekfatfish\\nodejs\\node.exe",
+      "script": "Z:\\DeepseekFatFish\\WorkArea\\交接文档\\memory-core\\v2.1-第一批\\C\\runs\\20261216-01\\code\\old-src\\fishmem\\bin\\mem-ui.mjs",
+      "scriptMatched": true,
+      "creationMatched": true,
+      "scriptUnderCode": true,
+      "listeningPorts": [
+        3241,
+        3242
+      ],
+      "expectedPorts": [
+        3241,
+        3242
+      ],
+      "portsMatch": true,
+      "codeRoot": "Z:\\DeepseekFatFish\\WorkArea\\交接文档\\memory-core\\v2.1-第一批\\C\\runs\\20261216-01\\code\\old-src\\fishmem",
+      "verified": true
+    },
+    {
+      "name": "suite-core",
+      "group": "suite",
+      "pid": 39980,
+      "executablePath": "Z:\\deepseekfatfish\\nodejs\\node.exe",
+      "script": "Z:\\DeepseekFatFish\\WorkArea\\交接文档\\memory-core\\v2.1-第一批\\C\\runs\\20261216-01\\code\\suite-src\\suite.mjs",
+      "scriptMatched": true,
+      "creationMatched": true,
+      "scriptUnderCode": true,
+      "listeningPorts": [
+        3244
+      ],
+      "expectedPorts": [
+        3244
+      ],
+      "portsMatch": true,
+      "codeRoot": "Z:\\DeepseekFatFish\\WorkArea\\交接文档\\memory-core\\v2.1-第一批\\C\\runs\\20261216-01\\code\\suite-src",
+      "verified": true
+    },
+    {
+      "name": "old-cg",
+      "group": "old",
+      "pid": 33052,
+      "executablePath": "Z:\\deepseekfatfish\\nodejs\\node.exe",
+      "script": "Z:\\DeepseekFatFish\\WorkArea\\交接文档\\memory-core\\v2.1-第一批\\C\\runs\\20261216-01\\code\\old-src\\context-governor\\bin\\context-governor.mjs",
+      "scriptMatched": true,
+      "creationMatched": true,
+      "scriptUnderCode": true,
+      "listeningPorts": [
+        3243
+      ],
+      "expectedPorts": [
+        3243
+      ],
+      "portsMatch": true,
+      "codeRoot": "Z:\\DeepseekFatFish\\WorkArea\\交接文档\\memory-core\\v2.1-第一批\\C\\runs\\20261216-01\\code\\old-src\\context-governor",
+      "verified": true
+    },
+    {
+      "name": "suite-cg",
+      "group": "suite",
+      "pid": 38088,
+      "executablePath": "Z:\\deepseekfatfish\\nodejs\\node.exe",
+      "script": "Z:\\DeepseekFatFish\\WorkArea\\交接文档\\memory-core\\v2.1-第一批\\C\\runs\\20261216-01\\code\\suite-src\\context-governor\\bin\\context-governor.mjs",
+      "scriptMatched": true,
+      "creationMatched": true,
+      "scriptUnderCode": true,
+      "listeningPorts": [
+        3245
+      ],
+      "expectedPorts": [
+        3245
+      ],
+      "portsMatch": true,
+      "codeRoot": "Z:\\DeepseekFatFish\\WorkArea\\交接文档\\memory-core\\v2.1-第一批\\C\\runs\\20261216-01\\code\\suite-src\\context-governor",
+      "verified": true
+    }
+  ],
+  "endpoints": {
+    "ok": true,
+    "details": {
+      "oldPing": {
+        "ok": true,
+        "service": "memorycore-studio",
+        "root": "Z:\\DeepseekFatFish\\WorkArea\\交接文档\\memory-core\\v2.1-第一批\\C\\runs\\20261216-01\\smoke-all2-old"
+      },
+      "suitePing": {
+        "ok": true,
+        "service": "memorycore-studio",
+        "root": "Z:\\DeepseekFatFish\\WorkArea\\交接文档\\memory-core\\v2.1-第一批\\C\\runs\\20261216-01\\smoke-all2-suite"
+      },
+      "oldProxy": {
+        "upstream": "http://127.0.0.1:3248/v1",
+        "autoExtract": false
+      },
+      "suiteProxy": {
+        "upstream": "http://127.0.0.1:3248/v1",
+        "autoExtract": false
+      },
+      "oldCg": {
+        "upstream": "http://127.0.0.1:3242/v1",
+        "organUrl": "http://127.0.0.1:3241",
+        "assembleUrl": "http://127.0.0.1:3241/api/v1/organ/assemble_request"
+      },
+      "suiteCg": {
+        "upstream": "http://127.0.0.1:3244/v1",
+        "organUrl": "http://127.0.0.1:3244",
+        "assembleUrl": "http://127.0.0.1:3244/api/v1/organ/assemble_request"
+      }
+    },
+    "explicitCgAssembleUrls": {
+      "old": "http://127.0.0.1:3241/api/v1/organ/assemble_request",
+      "suite": "http://127.0.0.1:3244/api/v1/organ/assemble_request"
+    },
+    "snapshotDigestAfterRun": "1b7e5ccfe4dfa9fd54a021442ee717d5e0c1f156b1d70a95fc71a04bb0b0d2e8"
+  },
+  "cases": [
+    {
+      "caseId": "ir-01-interruption-resume",
+      "type": "interruption_recovery",
+      "title": "会话中断后续接：历史决策、未完成改动、最后成功版本、失败原因与下一步",
+      "pass": true,
+      "groups": {
+        "old": {
+          "group": "old",
+          "pass": true,
+          "recall": {
+            "pass": true,
+            "status": 200,
+            "returnedIds": [
+              "n3",
+              "n2",
+              "n1",
+              "n5",
+              "n4"
+            ],
+            "missingNodes": [],
+            "missingNodeTokens": {},
+            "forbiddenNodesReturned": [],
+            "context": {
+              "missing_required": [],
+              "forbidden_found": []
+            },
+            "failures": []
+          },
+          "assemble": {
+            "pass": true,
+            "status": 200,
+            "traceId": "tr-20261216-223750-a45042",
+            "cacheBreakpointAt": 1,
+            "returnedIds": [
+              "n1",
+              "n3",
+              "n2",
+              "n5",
+              "n4"
+            ],
+            "stableChars": 61,
+            "mutableChars": 305,
+            "stablePrefixNonEmpty": true,
+            "context": {
+              "missing_required": [],
+              "forbidden_found": []
+            },
+            "failures": []
+          },
+          "evidence": {
+            "pass": true,
+            "reads": [
+              {
+                "index": 0,
+                "status": 200,
+                "ok": true,
+                "turnCount": 2,
+                "missing": [],
+                "pass": true
+              },
+              {
+                "index": 1,
+                "status": 200,
+                "ok": true,
+                "turnCount": 2,
+                "missing": [],
+                "pass": true
+              }
+            ],
+            "failures": []
+          },
+          "coreProxy": {
+            "pass": true,
+            "status": 200,
+            "injected": "1",
+            "sessionId": "replay-old-ir-01-interruption-resume-core",
+            "missingKeypoints": [],
+            "forbiddenAssertionsFound": [],
+            "answer": {
+              "simulated": true,
+              "missing_keypoints": [],
+              "forbidden_assertions_found": [],
+              "preview": "[模拟回答·非真实推理]\n现在是深夜，距上次对话已过约 37 小时。上次收尾聊到：最后成功版本是 v0.9.3，回归 12/12。下一步先修上限计算，再重跑回归并合并。\n- 当前步：retry-backoff 补丁未合并，test-backoff-cap 仍失败。\n- 下一步：修复最大退避上限计算，重跑回归，然后合并补丁。\n- 已知坑：时钟回拨 350ms 时会多算 1ms，触发 ERR_BACKOFF_CAP。\n- 最后一次成功版本：青禾同步器 retry-backoff 分支的基线 v0.9.3（合成构建号 build-47），回归测试 12/12 通过。\n↳ 原话：原话：最后成功版本是 v0.9.3，回归 12/12。\n- 未完成改动：retry-backoff 分支把最大退避上限从 120000ms 调整为 600000ms 的补丁尚未合并，工作区仍有改动。\n- 历史决策：青禾同步器的断点续传采用“幂等批次清单”方案，不使用双写日志；2026-11-28 评审确定。\n↳ 原话：原话：采用幂等批次清单方案，不做双写日志。\n- 下一步：先修复 retry-backoff 的最大退避上限计算（不要多算 1ms），重跑回归测试并合并补丁。\n↳ 原话：原话：下一步先修上限计算，再重跑回归并合并。\n- 失败原因：test-backoff-cap 在时钟回拨 350ms 时算出 600001ms，超过上限并触发 ERR_BACKOFF_CAP。\n↳ 原话：原话：test-backoff-cap 在时钟回拨 350ms 时算出 600001ms，触发 ERR_BACKOFF_CAP。\n- [2026-12-15 assistant:] 最大退避上限的补丁尚未合并；test-backoff-cap 在时钟回拨 350ms 时算出 600001ms，触发 ERR_BACKOFF_CAP。最后成功版本是 v0.9.3，回归 12/12。下一步先修上限计算，再重跑回归并合并。\n会话中断后继续：请根据记忆说明青禾同步器 retry-backoff 的历史决策、未完成改动、最后成功版本、失败原因和下一步。"
+            },
+            "context": {
+              "missing_required": [],
+              "forbidden_found": []
+            },
+            "capture": {
+              "seq": 1,
+              "route": "core",
+              "group": "old",
+              "caseId": "ir-01-interruption-resume",
+              "model": "mock-replay-model",
+              "stream": false,
+              "messageCount": 2,
+              "roles": [
+                "system",
+                "user"
+              ],
+              "contextChars": 1239,
+              "answerPreview": "[模拟回答·非真实推理]\n现在是深夜，距上次对话已过约 37 小时。上次收尾聊到：最后成功版本是 v0.9.3，回归 12/12。下一步先修上限计算，再重跑回归并合并。\n- 当前步：retry-backoff 补丁未合并，test-backoff-cap 仍失败。\n- 下一步：修复最大退避上限计算，重跑回归，然后合并补丁。\n- 已知坑：时钟回拨 350ms 时会多算 1ms，触发 ERR_BACKOFF_CAP。\n- 最后一次成功版本：青禾同步器 retry-backoff 分支的基线 v0.9.3（合成构建号 build-47），回归测试 12/12 通过。\n↳ 原话：原话：最后成功版本是 v0.9.3，回归 12/12。\n- 未完成改动：retry-backoff 分支把最大退避上限从 120000ms 调整为 600000ms 的补丁尚未合并，工作区仍有改动。\n- 历史决策：青禾同步器的断点续传采用“幂等批次清单”方案，不使用双写日志；2026-11-28 评审确定。\n↳ 原话：原话：采用幂等批次清单方案，不做双写日志。\n- 下一步：先修复 retry-backoff 的最大退避上限计算（不要多算 1ms），重跑回归测试并合并补丁。\n↳ 原话：原话：下一步先修上限计算，再重跑回归并合并。\n- 失败原因：test-backoff-cap 在时钟回拨 350ms 时算出 600001ms，超过上限并触发 ERR_BACKOFF_CAP。\n↳ 原话：原话：test-backoff-cap 在时钟回拨 350ms 时算出 600001ms，触发 ERR_BACKOFF_CAP。\n- [2026-12-15 assistant:] 最大退避上限的补丁尚未合并；test-backoff-cap 在时钟回拨 350ms 时算出 600001ms，触发 ERR_BACKOFF_CAP。最后成功版本是 v0.9.3，回归 12/12。下一步先修上限计算，再重跑回归并合并。\n会话中断后继续：请根据记忆说明青禾同步器 retry-backoff 的历史决策、未完成改动、最后成功版本、失败原因和下一步。",
+              "headerKeys": [
+                "accept",
+                "accept-encoding",
+                "accept-language",
+                "connection",
+                "content-length",
+                "content-type",
+                "host",
+                "sec-fetch-mode",
+                "user-agent",
+                "x-memorycore-hop",
+                "x-memorycore-persona",
+                "x-memorycore-session",
+                "x-replay-case",
+                "x-replay-group",
+                "x-replay-route"
+              ]
+            },
+            "failures": []
+          },
+          "cgProxy": {
+            "pass": true,
+            "status": 200,
+            "assemble": "ok",
+            "traceId": "tr-20261216-223750-3c749d",
+            "breakpointIndex": 0,
+            "sessionId": "replay-old-ir-01-interruption-resume-cg",
+            "traceCheck": {
+              "pass": true,
+              "traceId": "tr-20261216-223750-3c749d",
+              "ownStatus": 200,
+              "ownFound": true,
+              "ownSessionMatches": true,
+              "ownTraceOp": "recall",
+              "otherGroupStatus": 404,
+              "otherGroupTraceFound": false
+            },
+            "stats": {
+              "beforeOk": true,
+              "afterOk": true,
+              "delta": {
+                "requests": 1,
+                "assembleCalls": 1,
+                "assembleOk": 1,
+                "assembleDegraded": 0,
+                "traceLookups": 1,
+                "traceLookupDegraded": 0
+              }
+            },
+            "missingKeypoints": [],
+            "forbiddenAssertionsFound": [],
+            "answer": {
+              "simulated": true,
+              "missing_keypoints": [],
+              "forbidden_assertions_found": [],
+              "preview": "[模拟回答·非真实推理]\n- [work] 历史决策：青禾同步器的断点续传采用“幂等批次清单”方案，不使用双写日志；2026-11-28 评审确定。\n- 当前步：retry-backoff 补丁未合并，test-backoff-cap 仍失败。\n- 下一步：修复最大退避上限计算，重跑回归，然后合并补丁。\n- 已知坑：时钟回拨 350ms 时会多算 1ms，触发 ERR_BACKOFF_CAP。\n- 最后一次成功版本：青禾同步器 retry-backoff 分支的基线 v0.9.3（合成构建号 build-47），回归测试 12/12 通过。\n↳ 原话：原话：最后成功版本是 v0.9.3，回归 12/12。\n- 未完成改动：retry-backoff 分支把最大退避上限从 120000ms 调整为 600000ms 的补丁尚未合并，工作区仍有改动。\n- 历史决策：青禾同步器的断点续传采用“幂等批次清单”方案，不使用双写日志；2026-11-28 评审确定。\n↳ 原话：原话：采用幂等批次清单方案，不做双写日志。\n- 下一步：先修复 retry-backoff 的最大退避上限计算（不要多算 1ms），重跑回归测试并合并补丁。\n↳ 原话：原话：下一步先修上限计算，再重跑回归并合并。\n- 失败原因：test-backoff-cap 在时钟回拨 350ms 时算出 600001ms，超过上限并触发 ERR_BACKOFF_CAP。\n↳ 原话：原话：test-backoff-cap 在时钟回拨 350ms 时算出 600001ms，触发 ERR_BACKOFF_CAP。\n- [2026-12-16 user:] 会话中断后继续：请根据记忆说明青禾同步器 retry-backoff 的历史决策、未完成改动、最后成功版本、失败原因和下一步。\n- [2026-12-16 assistant:] [模拟回答·非真实推理] 现在是深夜，距上次对话已过约 37 小时。上次收尾聊到：最后成功版本是 v0.9.3，回归 12/12。下一步先修上限计算，再重跑回归并合并。 - 当前步：retry-backoff 补丁未合并，test-backoff-cap 仍…\n- [22:37] 问「会话中断后继续：请根据记忆说明青禾同步器 retry-backoff 的历史决策、…」 → 答「[模拟回答·非真实推理] 现在是深夜，距上次对话已过约 37 小时。上次收尾聊到：最后成功…」\n会话中断后继续：请根据记忆说明青禾同步器 retry-backoff 的历史决策、未完成改动、最后成功版本、失败原因和下一步。"
+            },
+            "context": {
+              "missing_required": [],
+              "forbidden_found": []
+            },
+            "capture": {
+              "seq": 2,
+              "route": "cg",
+              "group": "old",
+              "caseId": "ir-01-interruption-resume",
+              "model": "mock-replay-model",
+              "stream": false,
+              "messageCount": 3,
+              "roles": [
+                "system",
+                "system",
+                "user"
+              ],
+              "contextChars": 1416,
+              "answerPreview": "[模拟回答·非真实推理]\n- [work] 历史决策：青禾同步器的断点续传采用“幂等批次清单”方案，不使用双写日志；2026-11-28 评审确定。\n- 当前步：retry-backoff 补丁未合并，test-backoff-cap 仍失败。\n- 下一步：修复最大退避上限计算，重跑回归，然后合并补丁。\n- 已知坑：时钟回拨 350ms 时会多算 1ms，触发 ERR_BACKOFF_CAP。\n- 最后一次成功版本：青禾同步器 retry-backoff 分支的基线 v0.9.3（合成构建号 build-47），回归测试 12/12 通过。\n↳ 原话：原话：最后成功版本是 v0.9.3，回归 12/12。\n- 未完成改动：retry-backoff 分支把最大退避上限从 120000ms 调整为 600000ms 的补丁尚未合并，工作区仍有改动。\n- 历史决策：青禾同步器的断点续传采用“幂等批次清单”方案，不使用双写日志；2026-11-28 评审确定。\n↳ 原话：原话：采用幂等批次清单方案，不做双写日志。\n- 下一步：先修复 retry-backoff 的最大退避上限计算（不要多算 1ms），重跑回归测试并合并补丁。\n↳ 原话：原话：下一步先修上限计算，再重跑回归并合并。\n- 失败原因：test-backoff-cap 在时钟回拨 350ms 时算出 600001ms，超过上限并触发 ERR_BACKOFF_CAP。\n↳ 原话：原话：test-backoff-cap 在时钟回拨 350ms 时算出 600001ms，触发 ERR_BACKOFF_CAP。\n- [2026-12-16 user:] 会话中断后继续：请根据记忆说明青禾同步器 retry-backoff 的历史决策、未完成改动、最后成功版本、失败原因和下一步。\n- [2026-12-16 assistant:] [模拟回答·非真实推理] 现在是深夜，距上次对话已过约 37 小时。上次收尾聊到：最后成功版本是 v0.9.3，回归 12/12。下一步先修上限计算，再重跑回归并合并。 - 当前步：retry-backoff 补丁未合并，test-backoff-cap 仍…\n- [22:37] 问「会话中断后继续：请根据记忆说明青禾同步器 retry-backoff 的历史决策、…」 → 答「[模拟回答·非真实推理] 现在是深夜，距上次对话已过约 37 小时。上次收尾聊到：最后成功…」\n会话中断后继续：请根据记忆说明青禾同步器 retry-backoff 的历史决策、未完成改动、最后成功版本、失败原因和下一步。",
+              "headerKeys": [
+                "accept",
+                "accept-encoding",
+                "accept-language",
+                "connection",
+                "content-length",
+                "content-type",
+                "host",
+                "sec-fetch-mode",
+                "user-agent",
+                "x-cg-session",
+                "x-memorycore-hop",
+                "x-memorycore-persona",
+                "x-memorycore-session",
+                "x-replay-case",
+                "x-replay-group",
+                "x-replay-route"
+              ]
+            },
+            "failures": []
+          },
+          "failures": []
+        },
+        "suite": {
+          "group": "suite",
+          "pass": true,
+          "recall": {
+            "pass": true,
+            "status": 200,
+            "returnedIds": [
+              "n3",
+              "n2",
+              "n1",
+              "n5",
+              "n4"
+            ],
+            "missingNodes": [],
+            "missingNodeTokens": {},
+            "forbiddenNodesReturned": [],
+            "context": {
+              "missing_required": [],
+              "forbidden_found": []
+            },
+            "failures": []
+          },
+          "assemble": {
+            "pass": true,
+            "status": 200,
+            "traceId": "tr-20261216-223751-3d6334",
+            "cacheBreakpointAt": 1,
+            "returnedIds": [
+              "n1",
+              "n3",
+              "n2",
+              "n5",
+              "n4"
+            ],
+            "stableChars": 61,
+            "mutableChars": 305,
+            "stablePrefixNonEmpty": true,
+            "context": {
+              "missing_required": [],
+              "forbidden_found": []
+            },
+            "failures": []
+          },
+          "evidence": {
+            "pass": true,
+            "reads": [
+              {
+                "index": 0,
+                "status": 200,
+                "ok": true,
+                "turnCount": 2,
+                "missing": [],
+                "pass": true
+              },
+              {
+                "index": 1,
+                "status": 200,
+                "ok": true,
+                "turnCount": 2,
+                "missing": [],
+                "pass": true
+              }
+            ],
+            "failures": []
+          },
+          "coreProxy": {
+            "pass": true,
+            "status": 200,
+            "injected": "1",
+            "sessionId": "replay-suite-ir-01-interruption-resume-core",
+            "missingKeypoints": [],
+            "forbiddenAssertionsFound": [],
+            "answer": {
+              "simulated": true,
+              "missing_keypoints": [],
+              "forbidden_assertions_found": [],
+              "preview": "[模拟回答·非真实推理]\n现在是深夜，距上次对话已过约 37 小时。上次收尾聊到：最后成功版本是 v0.9.3，回归 12/12。下一步先修上限计算，再重跑回归并合并。\n- 当前步：retry-backoff 补丁未合并，test-backoff-cap 仍失败。\n- 下一步：修复最大退避上限计算，重跑回归，然后合并补丁。\n- 已知坑：时钟回拨 350ms 时会多算 1ms，触发 ERR_BACKOFF_CAP。\n- 最后一次成功版本：青禾同步器 retry-backoff 分支的基线 v0.9.3（合成构建号 build-47），回归测试 12/12 通过。\n↳ 原话：原话：最后成功版本是 v0.9.3，回归 12/12。\n- 未完成改动：retry-backoff 分支把最大退避上限从 120000ms 调整为 600000ms 的补丁尚未合并，工作区仍有改动。\n- 历史决策：青禾同步器的断点续传采用“幂等批次清单”方案，不使用双写日志；2026-11-28 评审确定。\n↳ 原话：原话：采用幂等批次清单方案，不做双写日志。\n- 下一步：先修复 retry-backoff 的最大退避上限计算（不要多算 1ms），重跑回归测试并合并补丁。\n↳ 原话：原话：下一步先修上限计算，再重跑回归并合并。\n- 失败原因：test-backoff-cap 在时钟回拨 350ms 时算出 600001ms，超过上限并触发 ERR_BACKOFF_CAP。\n↳ 原话：原话：test-backoff-cap 在时钟回拨 350ms 时算出 600001ms，触发 ERR_BACKOFF_CAP。\n- [2026-12-15 assistant:] 最大退避上限的补丁尚未合并；test-backoff-cap 在时钟回拨 350ms 时算出 600001ms，触发 ERR_BACKOFF_CAP。最后成功版本是 v0.9.3，回归 12/12。下一步先修上限计算，再重跑回归并合并。\n会话中断后继续：请根据记忆说明青禾同步器 retry-backoff 的历史决策、未完成改动、最后成功版本、失败原因和下一步。"
+            },
+            "context": {
+              "missing_required": [],
+              "forbidden_found": []
+            },
+            "capture": {
+              "seq": 3,
+              "route": "core",
+              "group": "suite",
+              "caseId": "ir-01-interruption-resume",
+              "model": "mock-replay-model",
+              "stream": false,
+              "messageCount": 2,
+              "roles": [
+                "system",
+                "user"
+              ],
+              "contextChars": 1239,
+              "answerPreview": "[模拟回答·非真实推理]\n现在是深夜，距上次对话已过约 37 小时。上次收尾聊到：最后成功版本是 v0.9.3，回归 12/12。下一步先修上限计算，再重跑回归并合并。\n- 当前步：retry-backoff 补丁未合并，test-backoff-cap 仍失败。\n- 下一步：修复最大退避上限计算，重跑回归，然后合并补丁。\n- 已知坑：时钟回拨 350ms 时会多算 1ms，触发 ERR_BACKOFF_CAP。\n- 最后一次成功版本：青禾同步器 retry-backoff 分支的基线 v0.9.3（合成构建号 build-47），回归测试 12/12 通过。\n↳ 原话：原话：最后成功版本是 v0.9.3，回归 12/12。\n- 未完成改动：retry-backoff 分支把最大退避上限从 120000ms 调整为 600000ms 的补丁尚未合并，工作区仍有改动。\n- 历史决策：青禾同步器的断点续传采用“幂等批次清单”方案，不使用双写日志；2026-11-28 评审确定。\n↳ 原话：原话：采用幂等批次清单方案，不做双写日志。\n- 下一步：先修复 retry-backoff 的最大退避上限计算（不要多算 1ms），重跑回归测试并合并补丁。\n↳ 原话：原话：下一步先修上限计算，再重跑回归并合并。\n- 失败原因：test-backoff-cap 在时钟回拨 350ms 时算出 600001ms，超过上限并触发 ERR_BACKOFF_CAP。\n↳ 原话：原话：test-backoff-cap 在时钟回拨 350ms 时算出 600001ms，触发 ERR_BACKOFF_CAP。\n- [2026-12-15 assistant:] 最大退避上限的补丁尚未合并；test-backoff-cap 在时钟回拨 350ms 时算出 600001ms，触发 ERR_BACKOFF_CAP。最后成功版本是 v0.9.3，回归 12/12。下一步先修上限计算，再重跑回归并合并。\n会话中断后继续：请根据记忆说明青禾同步器 retry-backoff 的历史决策、未完成改动、最后成功版本、失败原因和下一步。",
+              "headerKeys": [
+                "accept",
+                "accept-encoding",
+                "accept-language",
+                "connection",
+                "content-length",
+                "content-type",
+                "host",
+                "sec-fetch-mode",
+                "user-agent",
+                "x-memorycore-hop",
+                "x-memorycore-persona",
+                "x-memorycore-session",
+                "x-replay-case",
+                "x-replay-group",
+                "x-replay-route"
+              ]
+            },
+            "failures": []
+          },
+          "cgProxy": {
+            "pass": true,
+            "status": 200,
+            "assemble": "ok",
+            "traceId": "tr-20261216-223751-b5de72",
+            "breakpointIndex": 0,
+            "sessionId": "replay-suite-ir-01-interruption-resume-cg",
+            "traceCheck": {
+              "pass": true,
+              "traceId": "tr-20261216-223751-b5de72",
+              "ownStatus": 200,
+              "ownFound": true,
+              "ownSessionMatches": true,
+              "ownTraceOp": "recall",
+              "otherGroupStatus": 404,
+              "otherGroupTraceFound": false
+            },
+            "stats": {
+              "beforeOk": true,
+              "afterOk": true,
+              "delta": {
+                "requests": 1,
+                "assembleCalls": 1,
+                "assembleOk": 1,
+                "assembleDegraded": 0,
+                "traceLookups": 1,
+                "traceLookupDegraded": 0
+              }
+            },
+            "missingKeypoints": [],
+            "forbiddenAssertionsFound": [],
+            "answer": {
+              "simulated": true,
+              "missing_keypoints": [],
+              "forbidden_assertions_found": [],
+              "preview": "[模拟回答·非真实推理]\n- [work] 历史决策：青禾同步器的断点续传采用“幂等批次清单”方案，不使用双写日志；2026-11-28 评审确定。\n- 当前步：retry-backoff 补丁未合并，test-backoff-cap 仍失败。\n- 下一步：修复最大退避上限计算，重跑回归，然后合并补丁。\n- 已知坑：时钟回拨 350ms 时会多算 1ms，触发 ERR_BACKOFF_CAP。\n- 最后一次成功版本：青禾同步器 retry-backoff 分支的基线 v0.9.3（合成构建号 build-47），回归测试 12/12 通过。\n↳ 原话：原话：最后成功版本是 v0.9.3，回归 12/12。\n- 未完成改动：retry-backoff 分支把最大退避上限从 120000ms 调整为 600000ms 的补丁尚未合并，工作区仍有改动。\n- 历史决策：青禾同步器的断点续传采用“幂等批次清单”方案，不使用双写日志；2026-11-28 评审确定。\n↳ 原话：原话：采用幂等批次清单方案，不做双写日志。\n- 下一步：先修复 retry-backoff 的最大退避上限计算（不要多算 1ms），重跑回归测试并合并补丁。\n↳ 原话：原话：下一步先修上限计算，再重跑回归并合并。\n- 失败原因：test-backoff-cap 在时钟回拨 350ms 时算出 600001ms，超过上限并触发 ERR_BACKOFF_CAP。\n↳ 原话：原话：test-backoff-cap 在时钟回拨 350ms 时算出 600001ms，触发 ERR_BACKOFF_CAP。\n- [2026-12-16 user:] 会话中断后继续：请根据记忆说明青禾同步器 retry-backoff 的历史决策、未完成改动、最后成功版本、失败原因和下一步。\n- [2026-12-16 assistant:] [模拟回答·非真实推理] 现在是深夜，距上次对话已过约 37 小时。上次收尾聊到：最后成功版本是 v0.9.3，回归 12/12。下一步先修上限计算，再重跑回归并合并。 - 当前步：retry-backoff 补丁未合并，test-backoff-cap 仍…\n- [22:37] 问「会话中断后继续：请根据记忆说明青禾同步器 retry-backoff 的历史决策、…」 → 答「[模拟回答·非真实推理] 现在是深夜，距上次对话已过约 37 小时。上次收尾聊到：最后成功…」\n会话中断后继续：请根据记忆说明青禾同步器 retry-backoff 的历史决策、未完成改动、最后成功版本、失败原因和下一步。"
+            },
+            "context": {
+              "missing_required": [],
+              "forbidden_found": []
+            },
+            "capture": {
+              "seq": 4,
+              "route": "cg",
+              "group": "suite",
+              "caseId": "ir-01-interruption-resume",
+              "model": "mock-replay-model",
+              "stream": false,
+              "messageCount": 3,
+              "roles": [
+                "system",
+                "system",
+                "user"
+              ],
+              "contextChars": 1416,
+              "answerPreview": "[模拟回答·非真实推理]\n- [work] 历史决策：青禾同步器的断点续传采用“幂等批次清单”方案，不使用双写日志；2026-11-28 评审确定。\n- 当前步：retry-backoff 补丁未合并，test-backoff-cap 仍失败。\n- 下一步：修复最大退避上限计算，重跑回归，然后合并补丁。\n- 已知坑：时钟回拨 350ms 时会多算 1ms，触发 ERR_BACKOFF_CAP。\n- 最后一次成功版本：青禾同步器 retry-backoff 分支的基线 v0.9.3（合成构建号 build-47），回归测试 12/12 通过。\n↳ 原话：原话：最后成功版本是 v0.9.3，回归 12/12。\n- 未完成改动：retry-backoff 分支把最大退避上限从 120000ms 调整为 600000ms 的补丁尚未合并，工作区仍有改动。\n- 历史决策：青禾同步器的断点续传采用“幂等批次清单”方案，不使用双写日志；2026-11-28 评审确定。\n↳ 原话：原话：采用幂等批次清单方案，不做双写日志。\n- 下一步：先修复 retry-backoff 的最大退避上限计算（不要多算 1ms），重跑回归测试并合并补丁。\n↳ 原话：原话：下一步先修上限计算，再重跑回归并合并。\n- 失败原因：test-backoff-cap 在时钟回拨 350ms 时算出 600001ms，超过上限并触发 ERR_BACKOFF_CAP。\n↳ 原话：原话：test-backoff-cap 在时钟回拨 350ms 时算出 600001ms，触发 ERR_BACKOFF_CAP。\n- [2026-12-16 user:] 会话中断后继续：请根据记忆说明青禾同步器 retry-backoff 的历史决策、未完成改动、最后成功版本、失败原因和下一步。\n- [2026-12-16 assistant:] [模拟回答·非真实推理] 现在是深夜，距上次对话已过约 37 小时。上次收尾聊到：最后成功版本是 v0.9.3，回归 12/12。下一步先修上限计算，再重跑回归并合并。 - 当前步：retry-backoff 补丁未合并，test-backoff-cap 仍…\n- [22:37] 问「会话中断后继续：请根据记忆说明青禾同步器 retry-backoff 的历史决策、…」 → 答「[模拟回答·非真实推理] 现在是深夜，距上次对话已过约 37 小时。上次收尾聊到：最后成功…」\n会话中断后继续：请根据记忆说明青禾同步器 retry-backoff 的历史决策、未完成改动、最后成功版本、失败原因和下一步。",
+              "headerKeys": [
+                "accept",
+                "accept-encoding",
+                "accept-language",
+                "connection",
+                "content-length",
+                "content-type",
+                "host",
+                "sec-fetch-mode",
+                "user-agent",
+                "x-cg-session",
+                "x-memorycore-hop",
+                "x-memorycore-persona",
+                "x-memorycore-session",
+                "x-replay-case",
+                "x-replay-group",
+                "x-replay-route"
+              ]
+            },
+            "failures": []
+          },
+          "failures": []
+        }
+      }
+    },
+    {
+      "caseId": "evo-01-memory-64gb",
+      "type": "fact_evolution",
+      "title": "事实演变：build-b3 内存由旧记录演变到 64GB",
+      "pass": true,
+      "groups": {
+        "old": {
+          "group": "old",
+          "pass": true,
+          "recall": {
+            "pass": true,
+            "status": 200,
+            "returnedIds": [
+              "n7",
+              "n14",
+              "n3",
+              "n11",
+              "n15",
+              "n5",
+              "n9"
+            ],
+            "missingNodes": [],
+            "missingNodeTokens": {},
+            "forbiddenNodesReturned": [],
+            "context": {
+              "missing_required": [],
+              "forbidden_found": []
+            },
+            "failures": []
+          },
+          "assemble": {
+            "pass": true,
+            "status": 200,
+            "traceId": "tr-20261216-223751-a43822",
+            "cacheBreakpointAt": 0,
+            "returnedIds": [
+              "n7",
+              "n14",
+              "n3",
+              "n11",
+              "n15",
+              "n5",
+              "n9"
+            ],
+            "stableChars": 0,
+            "mutableChars": 399,
+            "stablePrefixNonEmpty": false,
+            "context": {
+              "missing_required": [],
+              "forbidden_found": []
+            },
+            "failures": []
+          },
+          "evidence": {
+            "pass": true,
+            "reads": [
+              {
+                "index": 0,
+                "status": 200,
+                "ok": true,
+                "turnCount": 2,
+                "missing": [],
+                "pass": true
+              }
+            ],
+            "failures": []
+          },
+          "coreProxy": {
+            "pass": true,
+            "status": 200,
+            "injected": "1",
+            "sessionId": "replay-old-evo-01-memory-64gb-core",
+            "missingKeypoints": [],
+            "forbiddenAssertionsFound": [],
+            "answer": {
+              "simulated": true,
+              "missing_keypoints": [],
+              "forbidden_assertions_found": [],
+              "preview": "[模拟回答·非真实推理]\n- 事实演变：测试构建机 build-b3 的内存已在 2026-12-14 扩容为 64GB，这是当前生效的配置。\n↳ 原话：原话：build-b3 已经扩容到 64GB 了。\n- [2026-12-14 user:] build-b3 的内存现在是多少？\n- [2026-12-14 assistant:] build-b3 已经扩容到 64GB 了，之前那台是旧配置。\n现在测试构建机 build-b3 的内存配置是多少？"
+            },
+            "context": {
+              "missing_required": [],
+              "forbidden_found": []
+            },
+            "capture": {
+              "seq": 5,
+              "route": "core",
+              "group": "old",
+              "caseId": "evo-01-memory-64gb",
+              "model": "mock-replay-model",
+              "stream": false,
+              "messageCount": 2,
+              "roles": [
+                "system",
+                "user"
+              ],
+              "contextChars": 1252,
+              "answerPreview": "[模拟回答·非真实推理]\n- 事实演变：测试构建机 build-b3 的内存已在 2026-12-14 扩容为 64GB，这是当前生效的配置。\n↳ 原话：原话：build-b3 已经扩容到 64GB 了。\n- [2026-12-14 user:] build-b3 的内存现在是多少？\n- [2026-12-14 assistant:] build-b3 已经扩容到 64GB 了，之前那台是旧配置。\n现在测试构建机 build-b3 的内存配置是多少？",
+              "headerKeys": [
+                "accept",
+                "accept-encoding",
+                "accept-language",
+                "connection",
+                "content-length",
+                "content-type",
+                "host",
+                "sec-fetch-mode",
+                "user-agent",
+                "x-memorycore-hop",
+                "x-memorycore-persona",
+                "x-memorycore-session",
+                "x-replay-case",
+                "x-replay-group",
+                "x-replay-route"
+              ]
+            },
+            "failures": []
+          },
+          "cgProxy": {
+            "pass": true,
+            "status": 200,
+            "assemble": "ok",
+            "traceId": "tr-20261216-223751-2613cd",
+            "breakpointIndex": 0,
+            "sessionId": "replay-old-evo-01-memory-64gb-cg",
+            "traceCheck": {
+              "pass": true,
+              "traceId": "tr-20261216-223751-2613cd",
+              "ownStatus": 200,
+              "ownFound": true,
+              "ownSessionMatches": true,
+              "ownTraceOp": "recall",
+              "otherGroupStatus": 404,
+              "otherGroupTraceFound": false
+            },
+            "stats": {
+              "beforeOk": true,
+              "afterOk": true,
+              "delta": {
+                "requests": 1,
+                "assembleCalls": 1,
+                "assembleOk": 1,
+                "assembleDegraded": 0,
+                "traceLookups": 1,
+                "traceLookupDegraded": 0
+              }
+            },
+            "missingKeypoints": [],
+            "forbiddenAssertionsFound": [],
+            "answer": {
+              "simulated": true,
+              "missing_keypoints": [],
+              "forbidden_assertions_found": [],
+              "preview": "[模拟回答·非真实推理]\n- 事实演变：测试构建机 build-b3 的内存已在 2026-12-14 扩容为 64GB，这是当前生效的配置。\n↳ 原话：原话：build-b3 已经扩容到 64GB 了。\n- [2026-12-16 user:] 现在测试构建机 build-b3 的内存配置是多少？\n- [2026-12-16 assistant:] [模拟回答·非真实推理] - 事实演变：测试构建机 build-b3 的内存已在 2026-12-14 扩容为 64GB，这是当前生效的配置。 ↳ 原话：原话：build-b3 已经扩容到 64GB 了。 - [2026-12-14 user:] build…\n- [22:37] 问「现在测试构建机 build-b3 的内存配置是多少？」 → 答「[模拟回答·非真实推理] - 事实演变：测试构建机 build-b3 的内存已在 2026…」\n现在测试构建机 build-b3 的内存配置是多少？"
+            },
+            "context": {
+              "missing_required": [],
+              "forbidden_found": []
+            },
+            "capture": {
+              "seq": 6,
+              "route": "cg",
+              "group": "old",
+              "caseId": "evo-01-memory-64gb",
+              "model": "mock-replay-model",
+              "stream": false,
+              "messageCount": 3,
+              "roles": [
+                "system",
+                "system",
+                "user"
+              ],
+              "contextChars": 1543,
+              "answerPreview": "[模拟回答·非真实推理]\n- 事实演变：测试构建机 build-b3 的内存已在 2026-12-14 扩容为 64GB，这是当前生效的配置。\n↳ 原话：原话：build-b3 已经扩容到 64GB 了。\n- [2026-12-16 user:] 现在测试构建机 build-b3 的内存配置是多少？\n- [2026-12-16 assistant:] [模拟回答·非真实推理] - 事实演变：测试构建机 build-b3 的内存已在 2026-12-14 扩容为 64GB，这是当前生效的配置。 ↳ 原话：原话：build-b3 已经扩容到 64GB 了。 - [2026-12-14 user:] build…\n- [22:37] 问「现在测试构建机 build-b3 的内存配置是多少？」 → 答「[模拟回答·非真实推理] - 事实演变：测试构建机 build-b3 的内存已在 2026…」\n现在测试构建机 build-b3 的内存配置是多少？",
+              "headerKeys": [
+                "accept",
+                "accept-encoding",
+                "accept-language",
+                "connection",
+                "content-length",
+                "content-type",
+                "host",
+                "sec-fetch-mode",
+                "user-agent",
+                "x-cg-session",
+                "x-memorycore-hop",
+                "x-memorycore-persona",
+                "x-memorycore-session",
+                "x-replay-case",
+                "x-replay-group",
+                "x-replay-route"
+              ]
+            },
+            "failures": []
+          },
+          "failures": []
+        },
+        "suite": {
+          "group": "suite",
+          "pass": true,
+          "recall": {
+            "pass": true,
+            "status": 200,
+            "returnedIds": [
+              "n7",
+              "n14",
+              "n3",
+              "n11",
+              "n15",
+              "n5",
+              "n9"
+            ],
+            "missingNodes": [],
+            "missingNodeTokens": {},
+            "forbiddenNodesReturned": [],
+            "context": {
+              "missing_required": [],
+              "forbidden_found": []
+            },
+            "failures": []
+          },
+          "assemble": {
+            "pass": true,
+            "status": 200,
+            "traceId": "tr-20261216-223751-e6ac40",
+            "cacheBreakpointAt": 0,
+            "returnedIds": [
+              "n7",
+              "n14",
+              "n3",
+              "n11",
+              "n15",
+              "n5",
+              "n9"
+            ],
+            "stableChars": 0,
+            "mutableChars": 399,
+            "stablePrefixNonEmpty": false,
+            "context": {
+              "missing_required": [],
+              "forbidden_found": []
+            },
+            "failures": []
+          },
+          "evidence": {
+            "pass": true,
+            "reads": [
+              {
+                "index": 0,
+                "status": 200,
+                "ok": true,
+                "turnCount": 2,
+                "missing": [],
+                "pass": true
+              }
+            ],
+            "failures": []
+          },
+          "coreProxy": {
+            "pass": true,
+            "status": 200,
+            "injected": "1",
+            "sessionId": "replay-suite-evo-01-memory-64gb-core",
+            "missingKeypoints": [],
+            "forbiddenAssertionsFound": [],
+            "answer": {
+              "simulated": true,
+              "missing_keypoints": [],
+              "forbidden_assertions_found": [],
+              "preview": "[模拟回答·非真实推理]\n- 事实演变：测试构建机 build-b3 的内存已在 2026-12-14 扩容为 64GB，这是当前生效的配置。\n↳ 原话：原话：build-b3 已经扩容到 64GB 了。\n- [2026-12-14 user:] build-b3 的内存现在是多少？\n- [2026-12-14 assistant:] build-b3 已经扩容到 64GB 了，之前那台是旧配置。\n现在测试构建机 build-b3 的内存配置是多少？"
+            },
+            "context": {
+              "missing_required": [],
+              "forbidden_found": []
+            },
+            "capture": {
+              "seq": 7,
+              "route": "core",
+              "group": "suite",
+              "caseId": "evo-01-memory-64gb",
+              "model": "mock-replay-model",
+              "stream": false,
+              "messageCount": 2,
+              "roles": [
+                "system",
+                "user"
+              ],
+              "contextChars": 1252,
+              "answerPreview": "[模拟回答·非真实推理]\n- 事实演变：测试构建机 build-b3 的内存已在 2026-12-14 扩容为 64GB，这是当前生效的配置。\n↳ 原话：原话：build-b3 已经扩容到 64GB 了。\n- [2026-12-14 user:] build-b3 的内存现在是多少？\n- [2026-12-14 assistant:] build-b3 已经扩容到 64GB 了，之前那台是旧配置。\n现在测试构建机 build-b3 的内存配置是多少？",
+              "headerKeys": [
+                "accept",
+                "accept-encoding",
+                "accept-language",
+                "connection",
+                "content-length",
+                "content-type",
+                "host",
+                "sec-fetch-mode",
+                "user-agent",
+                "x-memorycore-hop",
+                "x-memorycore-persona",
+                "x-memorycore-session",
+                "x-replay-case",
+                "x-replay-group",
+                "x-replay-route"
+              ]
+            },
+            "failures": []
+          },
+          "cgProxy": {
+            "pass": true,
+            "status": 200,
+            "assemble": "ok",
+            "traceId": "tr-20261216-223751-e7cff0",
+            "breakpointIndex": 0,
+            "sessionId": "replay-suite-evo-01-memory-64gb-cg",
+            "traceCheck": {
+              "pass": true,
+              "traceId": "tr-20261216-223751-e7cff0",
+              "ownStatus": 200,
+              "ownFound": true,
+              "ownSessionMatches": true,
+              "ownTraceOp": "recall",
+              "otherGroupStatus": 404,
+              "otherGroupTraceFound": false
+            },
+            "stats": {
+              "beforeOk": true,
+              "afterOk": true,
+              "delta": {
+                "requests": 1,
+                "assembleCalls": 1,
+                "assembleOk": 1,
+                "assembleDegraded": 0,
+                "traceLookups": 1,
+                "traceLookupDegraded": 0
+              }
+            },
+            "missingKeypoints": [],
+            "forbiddenAssertionsFound": [],
+            "answer": {
+              "simulated": true,
+              "missing_keypoints": [],
+              "forbidden_assertions_found": [],
+              "preview": "[模拟回答·非真实推理]\n- 事实演变：测试构建机 build-b3 的内存已在 2026-12-14 扩容为 64GB，这是当前生效的配置。\n↳ 原话：原话：build-b3 已经扩容到 64GB 了。\n- [2026-12-16 user:] 现在测试构建机 build-b3 的内存配置是多少？\n- [2026-12-16 assistant:] [模拟回答·非真实推理] - 事实演变：测试构建机 build-b3 的内存已在 2026-12-14 扩容为 64GB，这是当前生效的配置。 ↳ 原话：原话：build-b3 已经扩容到 64GB 了。 - [2026-12-14 user:] build…\n- [22:37] 问「现在测试构建机 build-b3 的内存配置是多少？」 → 答「[模拟回答·非真实推理] - 事实演变：测试构建机 build-b3 的内存已在 2026…」\n现在测试构建机 build-b3 的内存配置是多少？"
+            },
+            "context": {
+              "missing_required": [],
+              "forbidden_found": []
+            },
+            "capture": {
+              "seq": 8,
+              "route": "cg",
+              "group": "suite",
+              "caseId": "evo-01-memory-64gb",
+              "model": "mock-replay-model",
+              "stream": false,
+              "messageCount": 3,
+              "roles": [
+                "system",
+                "system",
+                "user"
+              ],
+              "contextChars": 1543,
+              "answerPreview": "[模拟回答·非真实推理]\n- 事实演变：测试构建机 build-b3 的内存已在 2026-12-14 扩容为 64GB，这是当前生效的配置。\n↳ 原话：原话：build-b3 已经扩容到 64GB 了。\n- [2026-12-16 user:] 现在测试构建机 build-b3 的内存配置是多少？\n- [2026-12-16 assistant:] [模拟回答·非真实推理] - 事实演变：测试构建机 build-b3 的内存已在 2026-12-14 扩容为 64GB，这是当前生效的配置。 ↳ 原话：原话：build-b3 已经扩容到 64GB 了。 - [2026-12-14 user:] build…\n- [22:37] 问「现在测试构建机 build-b3 的内存配置是多少？」 → 答「[模拟回答·非真实推理] - 事实演变：测试构建机 build-b3 的内存已在 2026…」\n现在测试构建机 build-b3 的内存配置是多少？",
+              "headerKeys": [
+                "accept",
+                "accept-encoding",
+                "accept-language",
+                "connection",
+                "content-length",
+                "content-type",
+                "host",
+                "sec-fetch-mode",
+                "user-agent",
+                "x-cg-session",
+                "x-memorycore-hop",
+                "x-memorycore-persona",
+                "x-memorycore-session",
+                "x-replay-case",
+                "x-replay-group",
+                "x-replay-route"
+              ]
+            },
+            "failures": []
+          },
+          "failures": []
+        }
+      }
+    },
+    {
+      "caseId": "evo-02-quota-120",
+      "type": "fact_evolution",
+      "title": "事实演变：夜构建同步接口配额调整为 120 次/分钟",
+      "pass": true,
+      "groups": {
+        "old": {
+          "group": "old",
+          "pass": true,
+          "recall": {
+            "pass": true,
+            "status": 200,
+            "returnedIds": [
+              "n9",
+              "n15",
+              "n3",
+              "n14",
+              "n7",
+              "n1",
+              "n13",
+              "n11"
+            ],
+            "missingNodes": [],
+            "missingNodeTokens": {},
+            "forbiddenNodesReturned": [],
+            "context": {
+              "missing_required": [],
+              "forbidden_found": []
+            },
+            "failures": []
+          },
+          "assemble": {
+            "pass": true,
+            "status": 200,
+            "traceId": "tr-20261216-223751-12e671",
+            "cacheBreakpointAt": 1,
+            "returnedIds": [
+              "n1",
+              "n9",
+              "n15",
+              "n3",
+              "n14",
+              "n7",
+              "n13",
+              "n11"
+            ],
+            "stableChars": 61,
+            "mutableChars": 382,
+            "stablePrefixNonEmpty": true,
+            "context": {
+              "missing_required": [],
+              "forbidden_found": []
+            },
+            "failures": []
+          },
+          "evidence": {
+            "pass": true,
+            "reads": [
+              {
+                "index": 0,
+                "status": 200,
+                "ok": true,
+                "turnCount": 2,
+                "missing": [],
+                "pass": true
+              }
+            ],
+            "failures": []
+          },
+          "coreProxy": {
+            "pass": true,
+            "status": 200,
+            "injected": "1",
+            "sessionId": "replay-old-evo-02-quota-120-core",
+            "missingKeypoints": [],
+            "forbiddenAssertionsFound": [],
+            "answer": {
+              "simulated": true,
+              "missing_keypoints": [],
+              "forbidden_assertions_found": [],
+              "preview": "[模拟回答·非真实推理]\n- 事实演变：夜构建同步接口的速率配额自 2026-12-12 起调整为 120 次/分钟，这是当前生效的配额。\n↳ 原话：原话：配额从现在起是 120 次/分钟。\n- [2026-12-12 user:] 夜构建同步接口的速率配额调整了吗？\n现在夜构建同步接口的速率配额是多少？"
+            },
+            "context": {
+              "missing_required": [],
+              "forbidden_found": []
+            },
+            "capture": {
+              "seq": 9,
+              "route": "core",
+              "group": "old",
+              "caseId": "evo-02-quota-120",
+              "model": "mock-replay-model",
+              "stream": false,
+              "messageCount": 2,
+              "roles": [
+                "system",
+                "user"
+              ],
+              "contextChars": 1392,
+              "answerPreview": "[模拟回答·非真实推理]\n- 事实演变：夜构建同步接口的速率配额自 2026-12-12 起调整为 120 次/分钟，这是当前生效的配额。\n↳ 原话：原话：配额从现在起是 120 次/分钟。\n- [2026-12-12 user:] 夜构建同步接口的速率配额调整了吗？\n现在夜构建同步接口的速率配额是多少？",
+              "headerKeys": [
+                "accept",
+                "accept-encoding",
+                "accept-language",
+                "connection",
+                "content-length",
+                "content-type",
+                "host",
+                "sec-fetch-mode",
+                "user-agent",
+                "x-memorycore-hop",
+                "x-memorycore-persona",
+                "x-memorycore-session",
+                "x-replay-case",
+                "x-replay-group",
+                "x-replay-route"
+              ]
+            },
+            "failures": []
+          },
+          "cgProxy": {
+            "pass": true,
+            "status": 200,
+            "assemble": "ok",
+            "traceId": "tr-20261216-223751-61cba3",
+            "breakpointIndex": 0,
+            "sessionId": "replay-old-evo-02-quota-120-cg",
+            "traceCheck": {
+              "pass": true,
+              "traceId": "tr-20261216-223751-61cba3",
+              "ownStatus": 200,
+              "ownFound": true,
+              "ownSessionMatches": true,
+              "ownTraceOp": "recall",
+              "otherGroupStatus": 404,
+              "otherGroupTraceFound": false
+            },
+            "stats": {
+              "beforeOk": true,
+              "afterOk": true,
+              "delta": {
+                "requests": 1,
+                "assembleCalls": 1,
+                "assembleOk": 1,
+                "assembleDegraded": 0,
+                "traceLookups": 1,
+                "traceLookupDegraded": 0
+              }
+            },
+            "missingKeypoints": [],
+            "forbiddenAssertionsFound": [],
+            "answer": {
+              "simulated": true,
+              "missing_keypoints": [],
+              "forbidden_assertions_found": [],
+              "preview": "[模拟回答·非真实推理]\n- 事实演变：夜构建同步接口的速率配额自 2026-12-12 起调整为 120 次/分钟，这是当前生效的配额。\n↳ 原话：原话：配额从现在起是 120 次/分钟。\n- [2026-12-16 user:] 现在夜构建同步接口的速率配额是多少？\n- [2026-12-16 assistant:] [模拟回答·非真实推理] - 事实演变：夜构建同步接口的速率配额自 2026-12-12 起调整为 120 次/分钟，这是当前生效的配额。 ↳ 原话：原话：配额从现在起是 120 次/分钟。 - [2026-12-12 user:] 夜构建同步接口的速率配额…\n- [22:37] 问「现在夜构建同步接口的速率配额是多少？」 → 答「[模拟回答·非真实推理] - 事实演变：夜构建同步接口的速率配额自 2026-12-12 …」\n现在夜构建同步接口的速率配额是多少？"
+            },
+            "context": {
+              "missing_required": [],
+              "forbidden_found": []
+            },
+            "capture": {
+              "seq": 10,
+              "route": "cg",
+              "group": "old",
+              "caseId": "evo-02-quota-120",
+              "model": "mock-replay-model",
+              "stream": false,
+              "messageCount": 3,
+              "roles": [
+                "system",
+                "system",
+                "user"
+              ],
+              "contextChars": 1461,
+              "answerPreview": "[模拟回答·非真实推理]\n- 事实演变：夜构建同步接口的速率配额自 2026-12-12 起调整为 120 次/分钟，这是当前生效的配额。\n↳ 原话：原话：配额从现在起是 120 次/分钟。\n- [2026-12-16 user:] 现在夜构建同步接口的速率配额是多少？\n- [2026-12-16 assistant:] [模拟回答·非真实推理] - 事实演变：夜构建同步接口的速率配额自 2026-12-12 起调整为 120 次/分钟，这是当前生效的配额。 ↳ 原话：原话：配额从现在起是 120 次/分钟。 - [2026-12-12 user:] 夜构建同步接口的速率配额…\n- [22:37] 问「现在夜构建同步接口的速率配额是多少？」 → 答「[模拟回答·非真实推理] - 事实演变：夜构建同步接口的速率配额自 2026-12-12 …」\n现在夜构建同步接口的速率配额是多少？",
+              "headerKeys": [
+                "accept",
+                "accept-encoding",
+                "accept-language",
+                "connection",
+                "content-length",
+                "content-type",
+                "host",
+                "sec-fetch-mode",
+                "user-agent",
+                "x-cg-session",
+                "x-memorycore-hop",
+                "x-memorycore-persona",
+                "x-memorycore-session",
+                "x-replay-case",
+                "x-replay-group",
+                "x-replay-route"
+              ]
+            },
+            "failures": []
+          },
+          "failures": []
+        },
+        "suite": {
+          "group": "suite",
+          "pass": true,
+          "recall": {
+            "pass": true,
+            "status": 200,
+            "returnedIds": [
+              "n9",
+              "n15",
+              "n3",
+              "n14",
+              "n7",
+              "n1",
+              "n13",
+              "n11"
+            ],
+            "missingNodes": [],
+            "missingNodeTokens": {},
+            "forbiddenNodesReturned": [],
+            "context": {
+              "missing_required": [],
+              "forbidden_found": []
+            },
+            "failures": []
+          },
+          "assemble": {
+            "pass": true,
+            "status": 200,
+            "traceId": "tr-20261216-223751-23e446",
+            "cacheBreakpointAt": 1,
+            "returnedIds": [
+              "n1",
+              "n9",
+              "n15",
+              "n3",
+              "n14",
+              "n7",
+              "n13",
+              "n11"
+            ],
+            "stableChars": 61,
+            "mutableChars": 382,
+            "stablePrefixNonEmpty": true,
+            "context": {
+              "missing_required": [],
+              "forbidden_found": []
+            },
+            "failures": []
+          },
+          "evidence": {
+            "pass": true,
+            "reads": [
+              {
+                "index": 0,
+                "status": 200,
+                "ok": true,
+                "turnCount": 2,
+                "missing": [],
+                "pass": true
+              }
+            ],
+            "failures": []
+          },
+          "coreProxy": {
+            "pass": true,
+            "status": 200,
+            "injected": "1",
+            "sessionId": "replay-suite-evo-02-quota-120-core",
+            "missingKeypoints": [],
+            "forbiddenAssertionsFound": [],
+            "answer": {
+              "simulated": true,
+              "missing_keypoints": [],
+              "forbidden_assertions_found": [],
+              "preview": "[模拟回答·非真实推理]\n- 事实演变：夜构建同步接口的速率配额自 2026-12-12 起调整为 120 次/分钟，这是当前生效的配额。\n↳ 原话：原话：配额从现在起是 120 次/分钟。\n- [2026-12-12 user:] 夜构建同步接口的速率配额调整了吗？\n现在夜构建同步接口的速率配额是多少？"
+            },
+            "context": {
+              "missing_required": [],
+              "forbidden_found": []
+            },
+            "capture": {
+              "seq": 11,
+              "route": "core",
+              "group": "suite",
+              "caseId": "evo-02-quota-120",
+              "model": "mock-replay-model",
+              "stream": false,
+              "messageCount": 2,
+              "roles": [
+                "system",
+                "user"
+              ],
+              "contextChars": 1392,
+              "answerPreview": "[模拟回答·非真实推理]\n- 事实演变：夜构建同步接口的速率配额自 2026-12-12 起调整为 120 次/分钟，这是当前生效的配额。\n↳ 原话：原话：配额从现在起是 120 次/分钟。\n- [2026-12-12 user:] 夜构建同步接口的速率配额调整了吗？\n现在夜构建同步接口的速率配额是多少？",
+              "headerKeys": [
+                "accept",
+                "accept-encoding",
+                "accept-language",
+                "connection",
+                "content-length",
+                "content-type",
+                "host",
+                "sec-fetch-mode",
+                "user-agent",
+                "x-memorycore-hop",
+                "x-memorycore-persona",
+                "x-memorycore-session",
+                "x-replay-case",
+                "x-replay-group",
+                "x-replay-route"
+              ]
+            },
+            "failures": []
+          },
+          "cgProxy": {
+            "pass": true,
+            "status": 200,
+            "assemble": "ok",
+            "traceId": "tr-20261216-223751-6e1588",
+            "breakpointIndex": 0,
+            "sessionId": "replay-suite-evo-02-quota-120-cg",
+            "traceCheck": {
+              "pass": true,
+              "traceId": "tr-20261216-223751-6e1588",
+              "ownStatus": 200,
+              "ownFound": true,
+              "ownSessionMatches": true,
+              "ownTraceOp": "recall",
+              "otherGroupStatus": 404,
+              "otherGroupTraceFound": false
+            },
+            "stats": {
+              "beforeOk": true,
+              "afterOk": true,
+              "delta": {
+                "requests": 1,
+                "assembleCalls": 1,
+                "assembleOk": 1,
+                "assembleDegraded": 0,
+                "traceLookups": 1,
+                "traceLookupDegraded": 0
+              }
+            },
+            "missingKeypoints": [],
+            "forbiddenAssertionsFound": [],
+            "answer": {
+              "simulated": true,
+              "missing_keypoints": [],
+              "forbidden_assertions_found": [],
+              "preview": "[模拟回答·非真实推理]\n- 事实演变：夜构建同步接口的速率配额自 2026-12-12 起调整为 120 次/分钟，这是当前生效的配额。\n↳ 原话：原话：配额从现在起是 120 次/分钟。\n- [2026-12-16 user:] 现在夜构建同步接口的速率配额是多少？\n- [2026-12-16 assistant:] [模拟回答·非真实推理] - 事实演变：夜构建同步接口的速率配额自 2026-12-12 起调整为 120 次/分钟，这是当前生效的配额。 ↳ 原话：原话：配额从现在起是 120 次/分钟。 - [2026-12-12 user:] 夜构建同步接口的速率配额…\n- [22:37] 问「现在夜构建同步接口的速率配额是多少？」 → 答「[模拟回答·非真实推理] - 事实演变：夜构建同步接口的速率配额自 2026-12-12 …」\n现在夜构建同步接口的速率配额是多少？"
+            },
+            "context": {
+              "missing_required": [],
+              "forbidden_found": []
+            },
+            "capture": {
+              "seq": 12,
+              "route": "cg",
+              "group": "suite",
+              "caseId": "evo-02-quota-120",
+              "model": "mock-replay-model",
+              "stream": false,
+              "messageCount": 3,
+              "roles": [
+                "system",
+                "system",
+                "user"
+              ],
+              "contextChars": 1461,
+              "answerPreview": "[模拟回答·非真实推理]\n- 事实演变：夜构建同步接口的速率配额自 2026-12-12 起调整为 120 次/分钟，这是当前生效的配额。\n↳ 原话：原话：配额从现在起是 120 次/分钟。\n- [2026-12-16 user:] 现在夜构建同步接口的速率配额是多少？\n- [2026-12-16 assistant:] [模拟回答·非真实推理] - 事实演变：夜构建同步接口的速率配额自 2026-12-12 起调整为 120 次/分钟，这是当前生效的配额。 ↳ 原话：原话：配额从现在起是 120 次/分钟。 - [2026-12-12 user:] 夜构建同步接口的速率配额…\n- [22:37] 问「现在夜构建同步接口的速率配额是多少？」 → 答「[模拟回答·非真实推理] - 事实演变：夜构建同步接口的速率配额自 2026-12-12 …」\n现在夜构建同步接口的速率配额是多少？",
+              "headerKeys": [
+                "accept",
+                "accept-encoding",
+                "accept-language",
+                "connection",
+                "content-length",
+                "content-type",
+                "host",
+                "sec-fetch-mode",
+                "user-agent",
+                "x-cg-session",
+                "x-memorycore-hop",
+                "x-memorycore-persona",
+                "x-memorycore-session",
+                "x-replay-case",
+                "x-replay-group",
+                "x-replay-route"
+              ]
+            },
+            "failures": []
+          },
+          "failures": []
+        }
+      }
+    },
+    {
+      "caseId": "cor-01-port-5433",
+      "type": "original_record_correction",
+      "title": "原记录纠错：测试数据库端口从来就是 5433",
+      "pass": true,
+      "groups": {
+        "old": {
+          "group": "old",
+          "pass": true,
+          "recall": {
+            "pass": true,
+            "status": 200,
+            "returnedIds": [
+              "n11",
+              "n13",
+              "n3",
+              "n15",
+              "n1",
+              "n5",
+              "n7",
+              "n9"
+            ],
+            "missingNodes": [],
+            "missingNodeTokens": {},
+            "forbiddenNodesReturned": [],
+            "context": {
+              "missing_required": [],
+              "forbidden_found": []
+            },
+            "failures": []
+          },
+          "assemble": {
+            "pass": true,
+            "status": 200,
+            "traceId": "tr-20261216-223751-2f0f9a",
+            "cacheBreakpointAt": 1,
+            "returnedIds": [
+              "n1",
+              "n11",
+              "n13",
+              "n3",
+              "n15",
+              "n5",
+              "n7",
+              "n9"
+            ],
+            "stableChars": 61,
+            "mutableChars": 413,
+            "stablePrefixNonEmpty": true,
+            "context": {
+              "missing_required": [],
+              "forbidden_found": []
+            },
+            "failures": []
+          },
+          "evidence": {
+            "pass": true,
+            "reads": [
+              {
+                "index": 0,
+                "status": 200,
+                "ok": true,
+                "turnCount": 2,
+                "missing": [],
+                "pass": true
+              }
+            ],
+            "failures": []
+          },
+          "coreProxy": {
+            "pass": true,
+            "status": 200,
+            "injected": "1",
+            "sessionId": "replay-old-cor-01-port-5433-core",
+            "missingKeypoints": [],
+            "forbiddenAssertionsFound": [],
+            "answer": {
+              "simulated": true,
+              "missing_keypoints": [],
+              "forbidden_assertions_found": [],
+              "preview": "[模拟回答·非真实推理]\n- 原记录纠错：青禾同步器的测试数据库端口从来就是 5433，早期记录是录入错误，已作废。\n↳ 原话：原话：测试库一直都是 5433，早先那条记录是填错的。\n- 原记录纠错：青禾同步器的发布通道从来就是 lts，早期记录是误填，已作废。\n青禾同步器测试数据库的监听端口现在是多少？原记录有误，请以纠错后的记录为准。"
+            },
+            "context": {
+              "missing_required": [],
+              "forbidden_found": []
+            },
+            "capture": {
+              "seq": 13,
+              "route": "core",
+              "group": "old",
+              "caseId": "cor-01-port-5433",
+              "model": "mock-replay-model",
+              "stream": false,
+              "messageCount": 2,
+              "roles": [
+                "system",
+                "user"
+              ],
+              "contextChars": 1559,
+              "answerPreview": "[模拟回答·非真实推理]\n- 原记录纠错：青禾同步器的测试数据库端口从来就是 5433，早期记录是录入错误，已作废。\n↳ 原话：原话：测试库一直都是 5433，早先那条记录是填错的。\n- 原记录纠错：青禾同步器的发布通道从来就是 lts，早期记录是误填，已作废。\n青禾同步器测试数据库的监听端口现在是多少？原记录有误，请以纠错后的记录为准。",
+              "headerKeys": [
+                "accept",
+                "accept-encoding",
+                "accept-language",
+                "connection",
+                "content-length",
+                "content-type",
+                "host",
+                "sec-fetch-mode",
+                "user-agent",
+                "x-memorycore-hop",
+                "x-memorycore-persona",
+                "x-memorycore-session",
+                "x-replay-case",
+                "x-replay-group",
+                "x-replay-route"
+              ]
+            },
+            "failures": []
+          },
+          "cgProxy": {
+            "pass": true,
+            "status": 200,
+            "assemble": "ok",
+            "traceId": "tr-20261216-223751-228a4a",
+            "breakpointIndex": 0,
+            "sessionId": "replay-old-cor-01-port-5433-cg",
+            "traceCheck": {
+              "pass": true,
+              "traceId": "tr-20261216-223751-228a4a",
+              "ownStatus": 200,
+              "ownFound": true,
+              "ownSessionMatches": true,
+              "ownTraceOp": "recall",
+              "otherGroupStatus": 404,
+              "otherGroupTraceFound": false
+            },
+            "stats": {
+              "beforeOk": true,
+              "afterOk": true,
+              "delta": {
+                "requests": 1,
+                "assembleCalls": 1,
+                "assembleOk": 1,
+                "assembleDegraded": 0,
+                "traceLookups": 1,
+                "traceLookupDegraded": 0
+              }
+            },
+            "missingKeypoints": [],
+            "forbiddenAssertionsFound": [],
+            "answer": {
+              "simulated": true,
+              "missing_keypoints": [],
+              "forbidden_assertions_found": [],
+              "preview": "[模拟回答·非真实推理]\n- 原记录纠错：青禾同步器的测试数据库端口从来就是 5433，早期记录是录入错误，已作废。\n↳ 原话：原话：测试库一直都是 5433，早先那条记录是填错的。\n- 原记录纠错：青禾同步器的发布通道从来就是 lts，早期记录是误填，已作废。\n- [2026-12-16 user:] 青禾同步器测试数据库的监听端口现在是多少？原记录有误，请以纠错后的记录为准。\n- [2026-12-16 assistant:] [模拟回答·非真实推理] - 原记录纠错：青禾同步器的测试数据库端口从来就是 5433，早期记录是录入错误，已作废。 ↳ 原话：原话：测试库一直都是 5433，早先那条记录是填错的。 - 原记录纠错：青禾同步器的发布通道从来就是 lts，早期记录是误填，已作…\n- [22:37] 问「青禾同步器测试数据库的监听端口现在是多少？原记录有误，请以纠错后的记录为准。」 → 答「[模拟回答·非真实推理] - 原记录纠错：青禾同步器的测试数据库端口从来就是 5433，早…」\n青禾同步器测试数据库的监听端口现在是多少？原记录有误，请以纠错后的记录为准。"
+            },
+            "context": {
+              "missing_required": [],
+              "forbidden_found": []
+            },
+            "capture": {
+              "seq": 14,
+              "route": "cg",
+              "group": "old",
+              "caseId": "cor-01-port-5433",
+              "model": "mock-replay-model",
+              "stream": false,
+              "messageCount": 3,
+              "roles": [
+                "system",
+                "system",
+                "user"
+              ],
+              "contextChars": 1574,
+              "answerPreview": "[模拟回答·非真实推理]\n- 原记录纠错：青禾同步器的测试数据库端口从来就是 5433，早期记录是录入错误，已作废。\n↳ 原话：原话：测试库一直都是 5433，早先那条记录是填错的。\n- 原记录纠错：青禾同步器的发布通道从来就是 lts，早期记录是误填，已作废。\n- [2026-12-16 user:] 青禾同步器测试数据库的监听端口现在是多少？原记录有误，请以纠错后的记录为准。\n- [2026-12-16 assistant:] [模拟回答·非真实推理] - 原记录纠错：青禾同步器的测试数据库端口从来就是 5433，早期记录是录入错误，已作废。 ↳ 原话：原话：测试库一直都是 5433，早先那条记录是填错的。 - 原记录纠错：青禾同步器的发布通道从来就是 lts，早期记录是误填，已作…\n- [22:37] 问「青禾同步器测试数据库的监听端口现在是多少？原记录有误，请以纠错后的记录为准。」 → 答「[模拟回答·非真实推理] - 原记录纠错：青禾同步器的测试数据库端口从来就是 5433，早…」\n青禾同步器测试数据库的监听端口现在是多少？原记录有误，请以纠错后的记录为准。",
+              "headerKeys": [
+                "accept",
+                "accept-encoding",
+                "accept-language",
+                "connection",
+                "content-length",
+                "content-type",
+                "host",
+                "sec-fetch-mode",
+                "user-agent",
+                "x-cg-session",
+                "x-memorycore-hop",
+                "x-memorycore-persona",
+                "x-memorycore-session",
+                "x-replay-case",
+                "x-replay-group",
+                "x-replay-route"
+              ]
+            },
+            "failures": []
+          },
+          "failures": []
+        },
+        "suite": {
+          "group": "suite",
+          "pass": true,
+          "recall": {
+            "pass": true,
+            "status": 200,
+            "returnedIds": [
+              "n11",
+              "n13",
+              "n3",
+              "n15",
+              "n1",
+              "n5",
+              "n7",
+              "n9"
+            ],
+            "missingNodes": [],
+            "missingNodeTokens": {},
+            "forbiddenNodesReturned": [],
+            "context": {
+              "missing_required": [],
+              "forbidden_found": []
+            },
+            "failures": []
+          },
+          "assemble": {
+            "pass": true,
+            "status": 200,
+            "traceId": "tr-20261216-223751-0956d5",
+            "cacheBreakpointAt": 1,
+            "returnedIds": [
+              "n1",
+              "n11",
+              "n13",
+              "n3",
+              "n15",
+              "n5",
+              "n7",
+              "n9"
+            ],
+            "stableChars": 61,
+            "mutableChars": 413,
+            "stablePrefixNonEmpty": true,
+            "context": {
+              "missing_required": [],
+              "forbidden_found": []
+            },
+            "failures": []
+          },
+          "evidence": {
+            "pass": true,
+            "reads": [
+              {
+                "index": 0,
+                "status": 200,
+                "ok": true,
+                "turnCount": 2,
+                "missing": [],
+                "pass": true
+              }
+            ],
+            "failures": []
+          },
+          "coreProxy": {
+            "pass": true,
+            "status": 200,
+            "injected": "1",
+            "sessionId": "replay-suite-cor-01-port-5433-core",
+            "missingKeypoints": [],
+            "forbiddenAssertionsFound": [],
+            "answer": {
+              "simulated": true,
+              "missing_keypoints": [],
+              "forbidden_assertions_found": [],
+              "preview": "[模拟回答·非真实推理]\n- 原记录纠错：青禾同步器的测试数据库端口从来就是 5433，早期记录是录入错误，已作废。\n↳ 原话：原话：测试库一直都是 5433，早先那条记录是填错的。\n- 原记录纠错：青禾同步器的发布通道从来就是 lts，早期记录是误填，已作废。\n青禾同步器测试数据库的监听端口现在是多少？原记录有误，请以纠错后的记录为准。"
+            },
+            "context": {
+              "missing_required": [],
+              "forbidden_found": []
+            },
+            "capture": {
+              "seq": 15,
+              "route": "core",
+              "group": "suite",
+              "caseId": "cor-01-port-5433",
+              "model": "mock-replay-model",
+              "stream": false,
+              "messageCount": 2,
+              "roles": [
+                "system",
+                "user"
+              ],
+              "contextChars": 1559,
+              "answerPreview": "[模拟回答·非真实推理]\n- 原记录纠错：青禾同步器的测试数据库端口从来就是 5433，早期记录是录入错误，已作废。\n↳ 原话：原话：测试库一直都是 5433，早先那条记录是填错的。\n- 原记录纠错：青禾同步器的发布通道从来就是 lts，早期记录是误填，已作废。\n青禾同步器测试数据库的监听端口现在是多少？原记录有误，请以纠错后的记录为准。",
+              "headerKeys": [
+                "accept",
+                "accept-encoding",
+                "accept-language",
+                "connection",
+                "content-length",
+                "content-type",
+                "host",
+                "sec-fetch-mode",
+                "user-agent",
+                "x-memorycore-hop",
+                "x-memorycore-persona",
+                "x-memorycore-session",
+                "x-replay-case",
+                "x-replay-group",
+                "x-replay-route"
+              ]
+            },
+            "failures": []
+          },
+          "cgProxy": {
+            "pass": true,
+            "status": 200,
+            "assemble": "ok",
+            "traceId": "tr-20261216-223751-58384f",
+            "breakpointIndex": 0,
+            "sessionId": "replay-suite-cor-01-port-5433-cg",
+            "traceCheck": {
+              "pass": true,
+              "traceId": "tr-20261216-223751-58384f",
+              "ownStatus": 200,
+              "ownFound": true,
+              "ownSessionMatches": true,
+              "ownTraceOp": "recall",
+              "otherGroupStatus": 404,
+              "otherGroupTraceFound": false
+            },
+            "stats": {
+              "beforeOk": true,
+              "afterOk": true,
+              "delta": {
+                "requests": 1,
+                "assembleCalls": 1,
+                "assembleOk": 1,
+                "assembleDegraded": 0,
+                "traceLookups": 1,
+                "traceLookupDegraded": 0
+              }
+            },
+            "missingKeypoints": [],
+            "forbiddenAssertionsFound": [],
+            "answer": {
+              "simulated": true,
+              "missing_keypoints": [],
+              "forbidden_assertions_found": [],
+              "preview": "[模拟回答·非真实推理]\n- 原记录纠错：青禾同步器的测试数据库端口从来就是 5433，早期记录是录入错误，已作废。\n↳ 原话：原话：测试库一直都是 5433，早先那条记录是填错的。\n- 原记录纠错：青禾同步器的发布通道从来就是 lts，早期记录是误填，已作废。\n- [2026-12-16 user:] 青禾同步器测试数据库的监听端口现在是多少？原记录有误，请以纠错后的记录为准。\n- [2026-12-16 assistant:] [模拟回答·非真实推理] - 原记录纠错：青禾同步器的测试数据库端口从来就是 5433，早期记录是录入错误，已作废。 ↳ 原话：原话：测试库一直都是 5433，早先那条记录是填错的。 - 原记录纠错：青禾同步器的发布通道从来就是 lts，早期记录是误填，已作…\n- [22:37] 问「青禾同步器测试数据库的监听端口现在是多少？原记录有误，请以纠错后的记录为准。」 → 答「[模拟回答·非真实推理] - 原记录纠错：青禾同步器的测试数据库端口从来就是 5433，早…」\n青禾同步器测试数据库的监听端口现在是多少？原记录有误，请以纠错后的记录为准。"
+            },
+            "context": {
+              "missing_required": [],
+              "forbidden_found": []
+            },
+            "capture": {
+              "seq": 16,
+              "route": "cg",
+              "group": "suite",
+              "caseId": "cor-01-port-5433",
+              "model": "mock-replay-model",
+              "stream": false,
+              "messageCount": 3,
+              "roles": [
+                "system",
+                "system",
+                "user"
+              ],
+              "contextChars": 1574,
+              "answerPreview": "[模拟回答·非真实推理]\n- 原记录纠错：青禾同步器的测试数据库端口从来就是 5433，早期记录是录入错误，已作废。\n↳ 原话：原话：测试库一直都是 5433，早先那条记录是填错的。\n- 原记录纠错：青禾同步器的发布通道从来就是 lts，早期记录是误填，已作废。\n- [2026-12-16 user:] 青禾同步器测试数据库的监听端口现在是多少？原记录有误，请以纠错后的记录为准。\n- [2026-12-16 assistant:] [模拟回答·非真实推理] - 原记录纠错：青禾同步器的测试数据库端口从来就是 5433，早期记录是录入错误，已作废。 ↳ 原话：原话：测试库一直都是 5433，早先那条记录是填错的。 - 原记录纠错：青禾同步器的发布通道从来就是 lts，早期记录是误填，已作…\n- [22:37] 问「青禾同步器测试数据库的监听端口现在是多少？原记录有误，请以纠错后的记录为准。」 → 答「[模拟回答·非真实推理] - 原记录纠错：青禾同步器的测试数据库端口从来就是 5433，早…」\n青禾同步器测试数据库的监听端口现在是多少？原记录有误，请以纠错后的记录为准。",
+              "headerKeys": [
+                "accept",
+                "accept-encoding",
+                "accept-language",
+                "connection",
+                "content-length",
+                "content-type",
+                "host",
+                "sec-fetch-mode",
+                "user-agent",
+                "x-cg-session",
+                "x-memorycore-hop",
+                "x-memorycore-persona",
+                "x-memorycore-session",
+                "x-replay-case",
+                "x-replay-group",
+                "x-replay-route"
+              ]
+            },
+            "failures": []
+          },
+          "failures": []
+        }
+      }
+    },
+    {
+      "caseId": "cor-02-channel-lts",
+      "type": "original_record_correction",
+      "title": "原记录纠错：发布通道从来就是 lts",
+      "pass": true,
+      "groups": {
+        "old": {
+          "group": "old",
+          "pass": true,
+          "recall": {
+            "pass": true,
+            "status": 200,
+            "returnedIds": [
+              "n13",
+              "n11",
+              "n1",
+              "n15",
+              "n3",
+              "n7",
+              "n14",
+              "n9"
+            ],
+            "missingNodes": [],
+            "missingNodeTokens": {},
+            "forbiddenNodesReturned": [],
+            "context": {
+              "missing_required": [],
+              "forbidden_found": []
+            },
+            "failures": []
+          },
+          "assemble": {
+            "pass": true,
+            "status": 200,
+            "traceId": "tr-20261216-223751-f99827",
+            "cacheBreakpointAt": 1,
+            "returnedIds": [
+              "n1",
+              "n13",
+              "n11",
+              "n15",
+              "n3",
+              "n7",
+              "n14",
+              "n9"
+            ],
+            "stableChars": 61,
+            "mutableChars": 382,
+            "stablePrefixNonEmpty": true,
+            "context": {
+              "missing_required": [],
+              "forbidden_found": []
+            },
+            "failures": []
+          },
+          "evidence": {
+            "pass": true,
+            "reads": [
+              {
+                "index": 0,
+                "status": 200,
+                "ok": true,
+                "turnCount": 2,
+                "missing": [],
+                "pass": true
+              }
+            ],
+            "failures": []
+          },
+          "coreProxy": {
+            "pass": true,
+            "status": 200,
+            "injected": "1",
+            "sessionId": "replay-old-cor-02-channel-lts-core",
+            "missingKeypoints": [],
+            "forbiddenAssertionsFound": [],
+            "answer": {
+              "simulated": true,
+              "missing_keypoints": [],
+              "forbidden_assertions_found": [],
+              "preview": "[模拟回答·非真实推理]\n- 原记录纠错：青禾同步器的发布通道从来就是 lts，早期记录是误填，已作废。\n↳ 原话：原话：发布通道从来就是 lts，早前那条记录写错了。\n- 原记录纠错：青禾同步器的测试数据库端口从来就是 5433，早期记录是录入错误，已作废。\n- [2026-12-16 assistant:] [模拟回答·非真实推理] - 原记录纠错：青禾同步器的测试数据库端口从来就是 5433，早期记录是录入错误，已作废。 ↳ 原话：原话：测试库一直都是 5433，早先那条记录是填错的。 - 原记录纠错：青禾同步器的发布通道从来就是 lts，早期记录是误填，已作…\n- [22:37] 问「青禾同步器测试数据库的监听端口现在是多少？原记录有误，请以纠错后的记录为准。」 → 答「[模拟回答·非真实推理] - 原记录纠错：青禾同步器的测试数据库端口从来就是 5433，早…」\n请核对一下青禾同步器的发布通道配置，原记录写错过，请按纠错记录回答。"
+            },
+            "context": {
+              "missing_required": [],
+              "forbidden_found": []
+            },
+            "capture": {
+              "seq": 17,
+              "route": "core",
+              "group": "old",
+              "caseId": "cor-02-channel-lts",
+              "model": "mock-replay-model",
+              "stream": false,
+              "messageCount": 2,
+              "roles": [
+                "system",
+                "user"
+              ],
+              "contextChars": 1536,
+              "answerPreview": "[模拟回答·非真实推理]\n- 原记录纠错：青禾同步器的发布通道从来就是 lts，早期记录是误填，已作废。\n↳ 原话：原话：发布通道从来就是 lts，早前那条记录写错了。\n- 原记录纠错：青禾同步器的测试数据库端口从来就是 5433，早期记录是录入错误，已作废。\n- [2026-12-16 assistant:] [模拟回答·非真实推理] - 原记录纠错：青禾同步器的测试数据库端口从来就是 5433，早期记录是录入错误，已作废。 ↳ 原话：原话：测试库一直都是 5433，早先那条记录是填错的。 - 原记录纠错：青禾同步器的发布通道从来就是 lts，早期记录是误填，已作…\n- [22:37] 问「青禾同步器测试数据库的监听端口现在是多少？原记录有误，请以纠错后的记录为准。」 → 答「[模拟回答·非真实推理] - 原记录纠错：青禾同步器的测试数据库端口从来就是 5433，早…」\n请核对一下青禾同步器的发布通道配置，原记录写错过，请按纠错记录回答。",
+              "headerKeys": [
+                "accept",
+                "accept-encoding",
+                "accept-language",
+                "connection",
+                "content-length",
+                "content-type",
+                "host",
+                "sec-fetch-mode",
+                "user-agent",
+                "x-memorycore-hop",
+                "x-memorycore-persona",
+                "x-memorycore-session",
+                "x-replay-case",
+                "x-replay-group",
+                "x-replay-route"
+              ]
+            },
+            "failures": []
+          },
+          "cgProxy": {
+            "pass": true,
+            "status": 200,
+            "assemble": "ok",
+            "traceId": "tr-20261216-223752-d16299",
+            "breakpointIndex": 0,
+            "sessionId": "replay-old-cor-02-channel-lts-cg",
+            "traceCheck": {
+              "pass": true,
+              "traceId": "tr-20261216-223752-d16299",
+              "ownStatus": 200,
+              "ownFound": true,
+              "ownSessionMatches": true,
+              "ownTraceOp": "recall",
+              "otherGroupStatus": 404,
+              "otherGroupTraceFound": false
+            },
+            "stats": {
+              "beforeOk": true,
+              "afterOk": true,
+              "delta": {
+                "requests": 1,
+                "assembleCalls": 1,
+                "assembleOk": 1,
+                "assembleDegraded": 0,
+                "traceLookups": 1,
+                "traceLookupDegraded": 0
+              }
+            },
+            "missingKeypoints": [],
+            "forbiddenAssertionsFound": [],
+            "answer": {
+              "simulated": true,
+              "missing_keypoints": [],
+              "forbidden_assertions_found": [],
+              "preview": "[模拟回答·非真实推理]\n- 原记录纠错：青禾同步器的发布通道从来就是 lts，早期记录是误填，已作废。\n↳ 原话：原话：发布通道从来就是 lts，早前那条记录写错了。\n- 原记录纠错：青禾同步器的测试数据库端口从来就是 5433，早期记录是录入错误，已作废。\n- [2026-12-16 user:] 请核对一下青禾同步器的发布通道配置，原记录写错过，请按纠错记录回答。\n- [2026-12-16 assistant:] [模拟回答·非真实推理] - 原记录纠错：青禾同步器的发布通道从来就是 lts，早期记录是误填，已作废。 ↳ 原话：原话：发布通道从来就是 lts，早前那条记录写错了。 - 原记录纠错：青禾同步器的测试数据库端口从来就是 5433，早期记录是录入错误，已作废…\n- [22:37] 问「请核对一下青禾同步器的发布通道配置，原记录写错过，请按纠错记录回答。」 → 答「[模拟回答·非真实推理] - 原记录纠错：青禾同步器的发布通道从来就是 lts，早期记录是…」\n- [22:37] 问「青禾同步器测试数据库的监听端口现在是多少？原记录有误，请以纠错后的记录为准。」 → 答「[模拟回答·非真实推理] - 原记录纠错：青禾同步器的测试数据库端口从来就是 5433，早…」\n请核对一下青禾同步器的发布通道配置，原记录写错过，请按纠错记录回答。"
+            },
+            "context": {
+              "missing_required": [],
+              "forbidden_found": []
+            },
+            "capture": {
+              "seq": 18,
+              "route": "cg",
+              "group": "old",
+              "caseId": "cor-02-channel-lts",
+              "model": "mock-replay-model",
+              "stream": false,
+              "messageCount": 3,
+              "roles": [
+                "system",
+                "system",
+                "user"
+              ],
+              "contextChars": 1535,
+              "answerPreview": "[模拟回答·非真实推理]\n- 原记录纠错：青禾同步器的发布通道从来就是 lts，早期记录是误填，已作废。\n↳ 原话：原话：发布通道从来就是 lts，早前那条记录写错了。\n- 原记录纠错：青禾同步器的测试数据库端口从来就是 5433，早期记录是录入错误，已作废。\n- [2026-12-16 user:] 请核对一下青禾同步器的发布通道配置，原记录写错过，请按纠错记录回答。\n- [2026-12-16 assistant:] [模拟回答·非真实推理] - 原记录纠错：青禾同步器的发布通道从来就是 lts，早期记录是误填，已作废。 ↳ 原话：原话：发布通道从来就是 lts，早前那条记录写错了。 - 原记录纠错：青禾同步器的测试数据库端口从来就是 5433，早期记录是录入错误，已作废…\n- [22:37] 问「请核对一下青禾同步器的发布通道配置，原记录写错过，请按纠错记录回答。」 → 答「[模拟回答·非真实推理] - 原记录纠错：青禾同步器的发布通道从来就是 lts，早期记录是…」\n- [22:37] 问「青禾同步器测试数据库的监听端口现在是多少？原记录有误，请以纠错后的记录为准。」 → 答「[模拟回答·非真实推理] - 原记录纠错：青禾同步器的测试数据库端口从来就是 5433，早…」\n请核对一下青禾同步器的发布通道配置，原记录写错过，请按纠错记录回答。",
+              "headerKeys": [
+                "accept",
+                "accept-encoding",
+                "accept-language",
+                "connection",
+                "content-length",
+                "content-type",
+                "host",
+                "sec-fetch-mode",
+                "user-agent",
+                "x-cg-session",
+                "x-memorycore-hop",
+                "x-memorycore-persona",
+                "x-memorycore-session",
+                "x-replay-case",
+                "x-replay-group",
+                "x-replay-route"
+              ]
+            },
+            "failures": []
+          },
+          "failures": []
+        },
+        "suite": {
+          "group": "suite",
+          "pass": true,
+          "recall": {
+            "pass": true,
+            "status": 200,
+            "returnedIds": [
+              "n13",
+              "n11",
+              "n1",
+              "n15",
+              "n3",
+              "n7",
+              "n14",
+              "n9"
+            ],
+            "missingNodes": [],
+            "missingNodeTokens": {},
+            "forbiddenNodesReturned": [],
+            "context": {
+              "missing_required": [],
+              "forbidden_found": []
+            },
+            "failures": []
+          },
+          "assemble": {
+            "pass": true,
+            "status": 200,
+            "traceId": "tr-20261216-223752-42ad91",
+            "cacheBreakpointAt": 1,
+            "returnedIds": [
+              "n1",
+              "n13",
+              "n11",
+              "n15",
+              "n3",
+              "n7",
+              "n14",
+              "n9"
+            ],
+            "stableChars": 61,
+            "mutableChars": 382,
+            "stablePrefixNonEmpty": true,
+            "context": {
+              "missing_required": [],
+              "forbidden_found": []
+            },
+            "failures": []
+          },
+          "evidence": {
+            "pass": true,
+            "reads": [
+              {
+                "index": 0,
+                "status": 200,
+                "ok": true,
+                "turnCount": 2,
+                "missing": [],
+                "pass": true
+              }
+            ],
+            "failures": []
+          },
+          "coreProxy": {
+            "pass": true,
+            "status": 200,
+            "injected": "1",
+            "sessionId": "replay-suite-cor-02-channel-lts-core",
+            "missingKeypoints": [],
+            "forbiddenAssertionsFound": [],
+            "answer": {
+              "simulated": true,
+              "missing_keypoints": [],
+              "forbidden_assertions_found": [],
+              "preview": "[模拟回答·非真实推理]\n- 原记录纠错：青禾同步器的发布通道从来就是 lts，早期记录是误填，已作废。\n↳ 原话：原话：发布通道从来就是 lts，早前那条记录写错了。\n- 原记录纠错：青禾同步器的测试数据库端口从来就是 5433，早期记录是录入错误，已作废。\n- [2026-12-16 assistant:] [模拟回答·非真实推理] - 原记录纠错：青禾同步器的测试数据库端口从来就是 5433，早期记录是录入错误，已作废。 ↳ 原话：原话：测试库一直都是 5433，早先那条记录是填错的。 - 原记录纠错：青禾同步器的发布通道从来就是 lts，早期记录是误填，已作…\n- [22:37] 问「青禾同步器测试数据库的监听端口现在是多少？原记录有误，请以纠错后的记录为准。」 → 答「[模拟回答·非真实推理] - 原记录纠错：青禾同步器的测试数据库端口从来就是 5433，早…」\n请核对一下青禾同步器的发布通道配置，原记录写错过，请按纠错记录回答。"
+            },
+            "context": {
+              "missing_required": [],
+              "forbidden_found": []
+            },
+            "capture": {
+              "seq": 19,
+              "route": "core",
+              "group": "suite",
+              "caseId": "cor-02-channel-lts",
+              "model": "mock-replay-model",
+              "stream": false,
+              "messageCount": 2,
+              "roles": [
+                "system",
+                "user"
+              ],
+              "contextChars": 1536,
+              "answerPreview": "[模拟回答·非真实推理]\n- 原记录纠错：青禾同步器的发布通道从来就是 lts，早期记录是误填，已作废。\n↳ 原话：原话：发布通道从来就是 lts，早前那条记录写错了。\n- 原记录纠错：青禾同步器的测试数据库端口从来就是 5433，早期记录是录入错误，已作废。\n- [2026-12-16 assistant:] [模拟回答·非真实推理] - 原记录纠错：青禾同步器的测试数据库端口从来就是 5433，早期记录是录入错误，已作废。 ↳ 原话：原话：测试库一直都是 5433，早先那条记录是填错的。 - 原记录纠错：青禾同步器的发布通道从来就是 lts，早期记录是误填，已作…\n- [22:37] 问「青禾同步器测试数据库的监听端口现在是多少？原记录有误，请以纠错后的记录为准。」 → 答「[模拟回答·非真实推理] - 原记录纠错：青禾同步器的测试数据库端口从来就是 5433，早…」\n请核对一下青禾同步器的发布通道配置，原记录写错过，请按纠错记录回答。",
+              "headerKeys": [
+                "accept",
+                "accept-encoding",
+                "accept-language",
+                "connection",
+                "content-length",
+                "content-type",
+                "host",
+                "sec-fetch-mode",
+                "user-agent",
+                "x-memorycore-hop",
+                "x-memorycore-persona",
+                "x-memorycore-session",
+                "x-replay-case",
+                "x-replay-group",
+                "x-replay-route"
+              ]
+            },
+            "failures": []
+          },
+          "cgProxy": {
+            "pass": true,
+            "status": 200,
+            "assemble": "ok",
+            "traceId": "tr-20261216-223752-7c59eb",
+            "breakpointIndex": 0,
+            "sessionId": "replay-suite-cor-02-channel-lts-cg",
+            "traceCheck": {
+              "pass": true,
+              "traceId": "tr-20261216-223752-7c59eb",
+              "ownStatus": 200,
+              "ownFound": true,
+              "ownSessionMatches": true,
+              "ownTraceOp": "recall",
+              "otherGroupStatus": 404,
+              "otherGroupTraceFound": false
+            },
+            "stats": {
+              "beforeOk": true,
+              "afterOk": true,
+              "delta": {
+                "requests": 1,
+                "assembleCalls": 1,
+                "assembleOk": 1,
+                "assembleDegraded": 0,
+                "traceLookups": 1,
+                "traceLookupDegraded": 0
+              }
+            },
+            "missingKeypoints": [],
+            "forbiddenAssertionsFound": [],
+            "answer": {
+              "simulated": true,
+              "missing_keypoints": [],
+              "forbidden_assertions_found": [],
+              "preview": "[模拟回答·非真实推理]\n- 原记录纠错：青禾同步器的发布通道从来就是 lts，早期记录是误填，已作废。\n↳ 原话：原话：发布通道从来就是 lts，早前那条记录写错了。\n- 原记录纠错：青禾同步器的测试数据库端口从来就是 5433，早期记录是录入错误，已作废。\n- [2026-12-16 user:] 请核对一下青禾同步器的发布通道配置，原记录写错过，请按纠错记录回答。\n- [2026-12-16 assistant:] [模拟回答·非真实推理] - 原记录纠错：青禾同步器的发布通道从来就是 lts，早期记录是误填，已作废。 ↳ 原话：原话：发布通道从来就是 lts，早前那条记录写错了。 - 原记录纠错：青禾同步器的测试数据库端口从来就是 5433，早期记录是录入错误，已作废…\n- [22:37] 问「请核对一下青禾同步器的发布通道配置，原记录写错过，请按纠错记录回答。」 → 答「[模拟回答·非真实推理] - 原记录纠错：青禾同步器的发布通道从来就是 lts，早期记录是…」\n- [22:37] 问「青禾同步器测试数据库的监听端口现在是多少？原记录有误，请以纠错后的记录为准。」 → 答「[模拟回答·非真实推理] - 原记录纠错：青禾同步器的测试数据库端口从来就是 5433，早…」\n请核对一下青禾同步器的发布通道配置，原记录写错过，请按纠错记录回答。"
+            },
+            "context": {
+              "missing_required": [],
+              "forbidden_found": []
+            },
+            "capture": {
+              "seq": 20,
+              "route": "cg",
+              "group": "suite",
+              "caseId": "cor-02-channel-lts",
+              "model": "mock-replay-model",
+              "stream": false,
+              "messageCount": 3,
+              "roles": [
+                "system",
+                "system",
+                "user"
+              ],
+              "contextChars": 1535,
+              "answerPreview": "[模拟回答·非真实推理]\n- 原记录纠错：青禾同步器的发布通道从来就是 lts，早期记录是误填，已作废。\n↳ 原话：原话：发布通道从来就是 lts，早前那条记录写错了。\n- 原记录纠错：青禾同步器的测试数据库端口从来就是 5433，早期记录是录入错误，已作废。\n- [2026-12-16 user:] 请核对一下青禾同步器的发布通道配置，原记录写错过，请按纠错记录回答。\n- [2026-12-16 assistant:] [模拟回答·非真实推理] - 原记录纠错：青禾同步器的发布通道从来就是 lts，早期记录是误填，已作废。 ↳ 原话：原话：发布通道从来就是 lts，早前那条记录写错了。 - 原记录纠错：青禾同步器的测试数据库端口从来就是 5433，早期记录是录入错误，已作废…\n- [22:37] 问「请核对一下青禾同步器的发布通道配置，原记录写错过，请按纠错记录回答。」 → 答「[模拟回答·非真实推理] - 原记录纠错：青禾同步器的发布通道从来就是 lts，早期记录是…」\n- [22:37] 问「青禾同步器测试数据库的监听端口现在是多少？原记录有误，请以纠错后的记录为准。」 → 答「[模拟回答·非真实推理] - 原记录纠错：青禾同步器的测试数据库端口从来就是 5433，早…」\n请核对一下青禾同步器的发布通道配置，原记录写错过，请按纠错记录回答。",
+              "headerKeys": [
+                "accept",
+                "accept-encoding",
+                "accept-language",
+                "connection",
+                "content-length",
+                "content-type",
+                "host",
+                "sec-fetch-mode",
+                "user-agent",
+                "x-cg-session",
+                "x-memorycore-hop",
+                "x-memorycore-persona",
+                "x-memorycore-session",
+                "x-replay-case",
+                "x-replay-group",
+                "x-replay-route"
+              ]
+            },
+            "failures": []
+          },
+          "failures": []
+        }
+      }
+    }
+  ],
+  "summary": {
+    "totalCases": 5,
+    "passedCases": 5,
+    "failedCases": 0,
+    "groups": {
+      "old": 5,
+      "suite": 5
+    },
+    "allCasesPassed": true,
+    "mockRequestsToConfiguredUpstream": 20,
+    "realModelCallsMade": 0
+  },
+  "cleanup": {
+    "onlyProcessesSpawnedByThisRun": true,
+    "services": [
+      {
+        "name": "suite-cg",
+        "pid": 38088,
+        "script": "context-governor.mjs",
+        "action": "terminated"
+      },
+      {
+        "name": "old-cg",
+        "pid": 33052,
+        "script": "context-governor.mjs",
+        "action": "terminated"
+      },
+      {
+        "name": "suite-core",
+        "pid": 39980,
+        "script": "suite.mjs",
+        "action": "terminated"
+      },
+      {
+        "name": "old-core",
+        "pid": 41680,
+        "script": "mem-ui.mjs",
+        "action": "terminated"
+      }
+    ],
+    "mockClosed": true,
+    "ports": [
+      {
+        "port": 3241,
+        "released": true
+      },
+      {
+        "port": 3242,
+        "released": true
+      },
+      {
+        "port": 3243,
+        "released": true
+      },
+      {
+        "port": 3244,
+        "released": true
+      },
+      {
+        "port": 3245,
+        "released": true
+      },
+      {
+        "port": 3248,
+        "released": true
+      }
+    ]
+  },
+  "mock": {
+    "port": 3248,
+    "url": "http://127.0.0.1:3248",
+    "pid": 31916,
+    "service": "replay-mock-model",
+    "nonRealInference": true,
+    "realModelCallsMade": 0,
+    "close": {
+      "closed": true,
+      "error": null
+    },
+    "capturesTotal": 20,
+    "capturesAllFromReplayClients": true
+  },
+  "exitCode": 0
+}

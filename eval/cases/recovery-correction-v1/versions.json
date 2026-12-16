@@ -1,0 +1,16 @@
+{
+  "schema": "recovery-correction-versions/v1",
+  "old": {
+    "suiteHistoryCommit": "b3f7addde81dac8234010fc60a14ba2484b30eb4",
+    "patch": "../交接文档/memory-core/v2.1-第一批/02/旧版治理增量.patch",
+    "patchSha256": "d36c3589f1f30431c652923960c18f4bcb91791bc58e4e223ab8b5b83be802b4",
+    "memoryCoreSubdir": "fishmem",
+    "governorSubdir": "context-governor",
+    "expectedDefaultAssemblePort": 3737
+  },
+  "suite": {
+    "candidateCommit": "4bd6ea45e83810acb02c8e532ff4acf918dc9829",
+    "expectedDefaultAssemblePort": 3739
+  },
+  "testHarnessCommitNote": "本目录独立测试提交 SHA 记录在交接文档 C/回执.md，并可用 git log -- eval/cases/recovery-correction-v1 核对；Suite 源码候选版本仍固定为 4bd6ea4，03 重新锁定后将新提交传入 --suite-commit。"
+}

@@ -1,0 +1,205 @@
+{
+  "schema": "recovery-correction-replay/v1",
+  "tool": "MemoryCore v2.1 卡 C 隔离回放",
+  "mode": "preflight",
+  "ok": true,
+  "startedAt": "2026-12-16T14:40:36.605Z",
+  "versions": {
+    "oldCommit": "b3f7addde81dac8234010fc60a14ba2484b30eb4",
+    "oldPatch": "../交接文档/memory-core/v2.1-第一批/02/旧版治理增量.patch",
+    "suiteCandidateCommit": "4bd6ea45e83810acb02c8e532ff4acf918dc9829"
+  },
+  "source": {
+    "oldCode": "Z:\\DeepseekFatFish\\WorkArea\\交接文档\\memory-core\\v2.1-第一批\\C\\runs\\20261216-01\\code\\old-src",
+    "suiteCode": "Z:\\DeepseekFatFish\\WorkArea\\交接文档\\memory-core\\v2.1-第一批\\C\\runs\\20261216-01\\code\\suite-src",
+    "codeFingerprint": {
+      "old": "0d34275034869954b96549294facf6ad7348b5397f923b0e203b7c030bf33d49",
+      "suite": "f4f3e3bd9edba583639a67f3632c69274c3112eddb6d8877064d2a3ca98d3ce7"
+    }
+  },
+  "snapshot": {
+    "dir": "Z:\\DeepseekFatFish\\WorkArea\\MemoryCore-Suite\\eval\\cases\\recovery-correction-v1\\snapshot",
+    "digestSha256": "1b7e5ccfe4dfa9fd54a021442ee717d5e0c1f156b1d70a95fc71a04bb0b0d2e8",
+    "files": 16
+  },
+  "safety": {
+    "reservedProductionPorts": [
+      3000,
+      3001,
+      3246,
+      3425,
+      3736,
+      3737,
+      3738,
+      3739,
+      3740,
+      3741,
+      3742,
+      3743
+    ],
+    "productionRoots": [
+      "Z:\\DeepseekFatFish\\WorkArea\\fishmem\\memory"
+    ],
+    "defaultDifference": {
+      "status": "static-only",
+      "oldDefaultAssemblePorts": {
+        "bin": [
+          3737
+        ],
+        "client": [
+          3737
+        ]
+      },
+      "suiteDefaultAssemblePorts": {
+        "bin": [
+          3739
+        ],
+        "client": [
+          3739
+        ]
+      },
+      "oldPorts": [
+        3737
+      ],
+      "suitePorts": [
+        3739
+      ],
+      "differs": true,
+      "allDefaultsAreReservedProductionPorts": true,
+      "runtimeDefaultProbe": {
+        "status": "skipped",
+        "reason": "默认地址指向生产端口（3737/3739），基线禁止调用；两组均通过显式 --*-cg-assemble-url / --*-cg-organ-url 覆盖。"
+      }
+    },
+    "realModelCallsBudget": 0,
+    "realModelCallsMade": 0,
+    "upstreamPolicy": "仅允许连接本次进程内模拟上游端口；不读取真实凭据。"
+  },
+  "ports": {
+    "oldStudio": 3885,
+    "oldProxy": 3886,
+    "oldCg": 3887,
+    "suite": 3888,
+    "suiteCg": 3889,
+    "mock": 3890
+  },
+  "testAddresses": {
+    "oldStudio": "http://127.0.0.1:3885",
+    "oldProxy": "http://127.0.0.1:3886",
+    "oldCg": "http://127.0.0.1:3887",
+    "suite": "http://127.0.0.1:3888",
+    "suiteCg": "http://127.0.0.1:3889",
+    "mock": "http://127.0.0.1:3890"
+  },
+  "explicitTargets": {
+    "oldUpstreamUrl": "http://127.0.0.1:3890/v1",
+    "suiteUpstreamUrl": "http://127.0.0.1:3890/v1",
+    "oldCgUpstreamUrl": "http://127.0.0.1:3886/v1",
+    "suiteCgUpstreamUrl": "http://127.0.0.1:3888/v1",
+    "oldCgOrganUrl": "http://127.0.0.1:3885/",
+    "suiteCgOrganUrl": "http://127.0.0.1:3888/",
+    "oldCgAssembleUrl": "http://127.0.0.1:3885/api/v1/organ/assemble_request",
+    "suiteCgAssembleUrl": "http://127.0.0.1:3888/api/v1/organ/assemble_request"
+  },
+  "dataDirs": {
+    "old": {
+      "path": "Z:\\DeepseekFatFish\\WorkArea\\交接文档\\memory-core\\v2.1-第一批\\C\\runs\\20261216-01\\preflight-old",
+      "realPath": "Z:\\DeepseekFatFish\\WorkArea\\交接文档\\memory-core\\v2.1-第一批\\C\\runs\\20261216-01\\preflight-old"
+    },
+    "suite": {
+      "path": "Z:\\DeepseekFatFish\\WorkArea\\交接文档\\memory-core\\v2.1-第一批\\C\\runs\\20261216-01\\preflight-suite",
+      "realPath": "Z:\\DeepseekFatFish\\WorkArea\\交接文档\\memory-core\\v2.1-第一批\\C\\runs\\20261216-01\\preflight-suite"
+    }
+  },
+  "selectedCases": [
+    "ir-01-interruption-resume",
+    "evo-01-memory-64gb",
+    "evo-02-quota-120",
+    "cor-01-port-5433",
+    "cor-02-channel-lts"
+  ],
+  "finishedAt": "2026-12-16T14:40:36.640Z",
+  "preflight": {
+    "portChecks": [
+      {
+        "key": "oldStudio",
+        "label": "--old-studio-port",
+        "port": 3885,
+        "free": true
+      },
+      {
+        "key": "oldProxy",
+        "label": "--old-proxy-port",
+        "port": 3886,
+        "free": true
+      },
+      {
+        "key": "oldCg",
+        "label": "--old-cg-port",
+        "port": 3887,
+        "free": true
+      },
+      {
+        "key": "suite",
+        "label": "--suite-port",
+        "port": 3888,
+        "free": true
+      },
+      {
+        "key": "suiteCg",
+        "label": "--suite-cg-port",
+        "port": 3889,
+        "free": true
+      },
+      {
+        "key": "mock",
+        "label": "--mock-port",
+        "port": 3890,
+        "free": true
+      }
+    ],
+    "dependencyChecks": {
+      "oldSegmentit": true,
+      "suiteSegmentit": true,
+      "oldCoreEntry": true,
+      "oldGovernorEntry": true,
+      "suiteEntry": true,
+      "suiteGovernorEntry": true
+    },
+    "snapshotVerified": true,
+    "casesVerifiedAgainstSnapshot": true,
+    "defaultDifference": {
+      "status": "static-only",
+      "oldDefaultAssemblePorts": {
+        "bin": [
+          3737
+        ],
+        "client": [
+          3737
+        ]
+      },
+      "suiteDefaultAssemblePorts": {
+        "bin": [
+          3739
+        ],
+        "client": [
+          3739
+        ]
+      },
+      "oldPorts": [
+        3737
+      ],
+      "suitePorts": [
+        3739
+      ],
+      "differs": true,
+      "allDefaultsAreReservedProductionPorts": true,
+      "runtimeDefaultProbe": {
+        "status": "skipped",
+        "reason": "默认地址指向生产端口（3737/3739），基线禁止调用；两组均通过显式 --*-cg-assemble-url / --*-cg-organ-url 覆盖。"
+      }
+    },
+    "noServicesStarted": true,
+    "noDataDirectoriesWritten": true
+  }
+}

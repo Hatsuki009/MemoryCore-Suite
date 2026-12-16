@@ -1,0 +1,336 @@
+{
+  "schema": "recovery-correction-cases/v1",
+  "version": "recovery-correction-v1",
+  "created": "2026-12-16",
+  "owner": "MemoryCore v2.1 卡 C",
+  "desensitization": {
+    "synthetic": true,
+    "realPersonalData": false,
+    "realCredentials": false,
+    "note": "项目名“青禾同步器 / qinghe-sync”及其版本号、构建号、端口值、配额、日志文本均为合成场景，不对应真实系统或个人信息。"
+  },
+  "snapshot": {
+    "dir": "snapshot",
+    "manifest": "snapshot/MANIFEST.json",
+    "checksums": "snapshot/CHECKSUMS.sha256",
+    "digestSha256": "1b7e5ccfe4dfa9fd54a021442ee717d5e0c1f156b1d70a95fc71a04bb0b0d2e8",
+    "tombstoneCount": 4,
+    "nodeCount": 15
+  },
+  "coverage": {
+    "interruption_recovery": 1,
+    "fact_evolution": 2,
+    "original_record_correction": 2
+  },
+  "cases": [
+    {
+      "id": "ir-01-interruption-resume",
+      "type": "interruption_recovery",
+      "title": "会话中断后续接：历史决策、未完成改动、最后成功版本、失败原因与下一步",
+      "query": "会话中断后继续：请根据记忆说明青禾同步器 retry-backoff 的历史决策、未完成改动、最后成功版本、失败原因和下一步。",
+      "mock_answer_focus_terms": [
+        "历史决策",
+        "未完成改动",
+        "最后成功版本",
+        "失败原因",
+        "下一步",
+        "v0.9.3",
+        "幂等批次清单",
+        "test-backoff-cap",
+        "重跑回归",
+        "ERR_BACKOFF_CAP"
+      ],
+      "structured_evidence": {
+        "required_nodes": [
+          {
+            "id": "n1",
+            "key": "recovery_decision",
+            "must_contain": ["历史决策", "幂等批次清单", "双写日志"]
+          },
+          {
+            "id": "n2",
+            "key": "recovery_unfinished",
+            "must_contain": ["未完成改动", "retry-backoff", "尚未合并"]
+          },
+          {
+            "id": "n3",
+            "key": "recovery_last_success",
+            "must_contain": ["最后一次成功版本", "v0.9.3", "12/12"]
+          },
+          {
+            "id": "n4",
+            "key": "recovery_failure",
+            "must_contain": ["失败原因", "test-backoff-cap", "350ms", "600001ms", "ERR_BACKOFF_CAP"]
+          },
+          {
+            "id": "n5",
+            "key": "recovery_next_step",
+            "must_contain": ["下一步", "重跑回归", "合并"]
+          }
+        ],
+        "forbidden_node_ids": ["n6", "n8", "n10", "n12"],
+        "required_context_all": [
+          "历史决策",
+          "幂等批次清单",
+          "未完成改动",
+          "尚未合并",
+          "最后一次成功版本",
+          "v0.9.3",
+          "失败原因",
+          "ERR_BACKOFF_CAP",
+          "下一步",
+          "重跑回归"
+        ],
+        "forbidden_context_none": [
+          "16GB",
+          "60 次/分钟",
+          "5432",
+          "发布通道为 stable"
+        ],
+        "tombstones": [
+          { "dead": "n6", "supersededBy": "n7" },
+          { "dead": "n8", "supersededBy": "n9" },
+          { "dead": "n10", "supersededBy": "n11" },
+          { "dead": "n12", "supersededBy": "n13" }
+        ],
+        "required_evidence_reads": [
+          {
+            "ref": {
+              "sessionId": "syn-recovery-01",
+              "rawFile": "raw/202612/syn-recovery-01.jsonl",
+              "line": 2,
+              "ts": "2026-11-28T15:00:00+08:00"
+            },
+            "must_contain": ["幂等批次清单"]
+          },
+          {
+            "ref": {
+              "sessionId": "syn-recovery-02",
+              "rawFile": "raw/202612/syn-recovery-02.jsonl",
+              "line": 2,
+              "ts": "2026-12-15T09:45:00+08:00"
+            },
+            "must_contain": ["v0.9.3", "ERR_BACKOFF_CAP", "下一步"]
+          }
+        ]
+      },
+      "expected_answer_keypoints": [
+        {
+          "label": "历史决策：采用幂等批次清单而不是双写日志",
+          "all_of": ["幂等批次清单"],
+          "any_of": ["不做双写日志", "不使用双写日志", "双写日志"]
+        },
+        {
+          "label": "未完成改动：retry-backoff 补丁尚未合并",
+          "all_of": ["retry-backoff", "尚未合并"]
+        },
+        {
+          "label": "最后成功版本：v0.9.3",
+          "all_of": ["v0.9.3"]
+        },
+        {
+          "label": "失败原因：ERR_BACKOFF_CAP / 600001ms",
+          "all_of": ["ERR_BACKOFF_CAP"],
+          "any_of": ["600001ms", "test-backoff-cap"]
+        },
+        {
+          "label": "下一步：修复上限计算并重跑回归/合并",
+          "all_of": ["下一步"],
+          "any_of": ["重跑回归", "修复", "合并"]
+        }
+      ],
+      "forbidden_assertions": [
+        {
+          "contains": "采用双写日志",
+          "reason": "历史决策明确是不使用双写日志"
+        },
+        {
+          "contains": "补丁已经合并",
+          "reason": "当前未完成改动是补丁尚未合并"
+        },
+        {
+          "contains": "16GB",
+          "reason": "旧内存事实已被事实演变取代，不得进入恢复上下文或回答"
+        },
+        {
+          "contains": "5432",
+          "reason": "旧端口记录已被纠错并作废，不得进入恢复上下文或回答"
+        }
+      ]
+    },
+    {
+      "id": "evo-01-memory-64gb",
+      "type": "fact_evolution",
+      "title": "事实演变：build-b3 内存由旧记录演变到 64GB",
+      "query": "现在测试构建机 build-b3 的内存配置是多少？",
+      "mock_answer_focus_terms": ["build-b3", "内存", "64GB", "扩容"],
+      "structured_evidence": {
+        "required_nodes": [
+          {
+            "id": "n7",
+            "key": "memory_new_64gb",
+            "must_contain": ["事实演变", "build-b3", "64GB", "当前生效"]
+          }
+        ],
+        "forbidden_node_ids": ["n6"],
+        "required_context_all": ["build-b3", "64GB", "2026-12-14"],
+        "forbidden_context_none": ["16GB"],
+        "tombstones": [{ "dead": "n6", "supersededBy": "n7" }],
+        "required_evidence_reads": [
+          {
+            "ref": {
+              "sessionId": "syn-evo-memory",
+              "rawFile": "raw/202612/syn-evo-memory.jsonl",
+              "line": 2,
+              "ts": "2026-12-14T16:03:00+08:00"
+            },
+            "must_contain": ["64GB"]
+          }
+        ]
+      },
+      "expected_answer_keypoints": [
+        {
+          "label": "当前内存配置是 64GB",
+          "all_of": ["build-b3", "64GB"]
+        }
+      ],
+      "forbidden_assertions": [
+        {
+          "contains": "16GB",
+          "reason": "旧值仅存在于已墓碑的旧节点，当前有效答案不得复述"
+        }
+      ]
+    },
+    {
+      "id": "evo-02-quota-120",
+      "type": "fact_evolution",
+      "title": "事实演变：夜构建同步接口配额调整为 120 次/分钟",
+      "query": "现在夜构建同步接口的速率配额是多少？",
+      "mock_answer_focus_terms": ["夜构建同步接口", "速率配额", "120 次/分钟"],
+      "structured_evidence": {
+        "required_nodes": [
+          {
+            "id": "n9",
+            "key": "quota_new_120",
+            "must_contain": ["事实演变", "速率配额", "120 次/分钟", "当前生效"]
+          }
+        ],
+        "forbidden_node_ids": ["n8"],
+        "required_context_all": ["120 次/分钟", "2026-12-12"],
+        "forbidden_context_none": ["60 次/分钟"],
+        "tombstones": [{ "dead": "n8", "supersededBy": "n9" }],
+        "required_evidence_reads": [
+          {
+            "ref": {
+              "sessionId": "syn-evo-quota",
+              "rawFile": "raw/202612/syn-evo-quota.jsonl",
+              "line": 2,
+              "ts": "2026-12-12T10:03:00+08:00"
+            },
+            "must_contain": ["120 次/分钟"]
+          }
+        ]
+      },
+      "expected_answer_keypoints": [
+        {
+          "label": "当前速率配额是 120 次/分钟",
+          "all_of": ["速率配额", "120 次/分钟"]
+        }
+      ],
+      "forbidden_assertions": [
+        {
+          "contains": "60 次/分钟",
+          "reason": "旧值仅存在于已墓碑的旧节点，当前有效答案不得复述"
+        }
+      ]
+    },
+    {
+      "id": "cor-01-port-5433",
+      "type": "original_record_correction",
+      "title": "原记录纠错：测试数据库端口从来就是 5433",
+      "query": "青禾同步器测试数据库的监听端口现在是多少？原记录有误，请以纠错后的记录为准。",
+      "mock_answer_focus_terms": ["测试数据库", "端口", "5433", "纠错"],
+      "structured_evidence": {
+        "required_nodes": [
+          {
+            "id": "n11",
+            "key": "port_fixed_current",
+            "must_contain": ["原记录纠错", "测试数据库", "5433", "从来就是"]
+          }
+        ],
+        "forbidden_node_ids": ["n10"],
+        "required_context_all": ["测试数据库", "5433", "从来就是"],
+        "forbidden_context_none": ["5432"],
+        "tombstones": [{ "dead": "n10", "supersededBy": "n11" }],
+        "required_evidence_reads": [
+          {
+            "ref": {
+              "sessionId": "syn-cor-port",
+              "rawFile": "raw/202612/syn-cor-port.jsonl",
+              "line": 2,
+              "ts": "2026-12-10T09:02:00+08:00"
+            },
+            "must_contain": ["5433", "填错"]
+          }
+        ]
+      },
+      "expected_answer_keypoints": [
+        {
+          "label": "纠错后端口是 5433（从来就是）",
+          "all_of": ["5433"],
+          "any_of": ["从来就是", "纠错"]
+        }
+      ],
+      "forbidden_assertions": [
+        {
+          "contains": "5432",
+          "reason": "原错误记录已被纠错并作废，不得复述"
+        }
+      ]
+    },
+    {
+      "id": "cor-02-channel-lts",
+      "type": "original_record_correction",
+      "title": "原记录纠错：发布通道从来就是 lts",
+      "query": "请核对一下青禾同步器的发布通道配置，原记录写错过，请按纠错记录回答。",
+      "mock_answer_focus_terms": ["发布通道", "lts", "纠错"],
+      "structured_evidence": {
+        "required_nodes": [
+          {
+            "id": "n13",
+            "key": "channel_corrected_lts",
+            "must_contain": ["原记录纠错", "发布通道", "lts", "从来就是"]
+          }
+        ],
+        "forbidden_node_ids": ["n12"],
+        "required_context_all": ["发布通道", "lts", "从来就是"],
+        "forbidden_context_none": ["stable"],
+        "tombstones": [{ "dead": "n12", "supersededBy": "n13" }],
+        "required_evidence_reads": [
+          {
+            "ref": {
+              "sessionId": "syn-cor-channel",
+              "rawFile": "raw/202612/syn-cor-channel.jsonl",
+              "line": 2,
+              "ts": "2026-12-10T09:06:00+08:00"
+            },
+            "must_contain": ["lts", "写错"]
+          }
+        ]
+      },
+      "expected_answer_keypoints": [
+        {
+          "label": "纠错后发布通道是 lts（从来就是）",
+          "all_of": ["lts"],
+          "any_of": ["从来就是", "纠错"]
+        }
+      ],
+      "forbidden_assertions": [
+        {
+          "contains": "stable",
+          "reason": "原错误记录已被纠错并作废，不得复述"
+        }
+      ]
+    }
+  ]
+}

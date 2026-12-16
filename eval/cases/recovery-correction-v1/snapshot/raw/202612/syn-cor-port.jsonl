@@ -1,0 +1,2 @@
+{"sessionId":"syn-cor-port","ts":"2026-12-10T09:00:00+08:00","role":"user","text":"测试库端口的纠错记录确认一下？"}
+{"sessionId":"syn-cor-port","ts":"2026-12-10T09:02:00+08:00","role":"assistant","text":"测试库一直都是 5433，早先那条记录是填错的，已经作废。"}

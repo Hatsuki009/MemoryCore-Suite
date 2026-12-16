@@ -1,0 +1,2 @@
+{"sessionId":"syn-evo-quota","ts":"2026-12-12T10:01:00+08:00","role":"user","text":"夜构建同步接口的速率配额调整了吗？"}
+{"sessionId":"syn-evo-quota","ts":"2026-12-12T10:03:00+08:00","role":"assistant","text":"调整了，从现在起是 120 次/分钟。"}

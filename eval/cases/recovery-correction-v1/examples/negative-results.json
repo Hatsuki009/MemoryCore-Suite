@@ -1,0 +1,249 @@
+{
+  "schema": "recovery-correction-negative-tests/v1",
+  "ok": true,
+  "complete": true,
+  "startedAt": "2026-12-16T14:40:36.745Z",
+  "finishedAt": "2026-12-16T14:40:51.834Z",
+  "workDir": "Z:\\DeepseekFatFish\\WorkArea\\交接文档\\memory-core\\v2.1-第一批\\C\\runs\\20261216-01\\negatives",
+  "runRoot": "Z:\\DeepseekFatFish\\WorkArea\\交接文档\\memory-core\\v2.1-第一批\\C\\runs\\20261216-01\\negatives\\negatives-2026-12-16T14-40-36-738Z-32568",
+  "stubCodeRoot": "Z:\\DeepseekFatFish\\WorkArea\\交接文档\\memory-core\\v2.1-第一批\\C\\runs\\20261216-01\\negatives\\negatives-2026-12-16T14-40-36-738Z-32568\\stub-code",
+  "realCodeDir": "Z:\\DeepseekFatFish\\WorkArea\\交接文档\\memory-core\\v2.1-第一批\\C\\runs\\20261216-01\\code",
+  "summary": {
+    "total": 12,
+    "passed": 12,
+    "failed": 0,
+    "skipped": 0
+  },
+  "checks": [
+    {
+      "id": "data-dir-same",
+      "requirement": "两个数据目录指向同一真实目录时拒绝",
+      "expected": {
+        "exitCode": 2,
+        "errorCode": "REFUSED_DATA_DIR_SAME"
+      },
+      "observed": {
+        "exitCode": 2,
+        "timedOut": false,
+        "errorCode": "REFUSED_DATA_DIR_SAME",
+        "errorMessage": "两份写入目录指向同一真实目录（含链接/联接），拒绝共享可写副本"
+      },
+      "pass": true
+    },
+    {
+      "id": "data-dir-nested",
+      "requirement": "两个数据目录互为嵌套时拒绝",
+      "expected": {
+        "exitCode": 2,
+        "errorCode": "REFUSED_DATA_DIR_NESTED"
+      },
+      "observed": {
+        "exitCode": 2,
+        "timedOut": false,
+        "errorCode": "REFUSED_DATA_DIR_NESTED",
+        "errorMessage": "两份写入目录互为相同或嵌套关系，拒绝"
+      },
+      "pass": true
+    },
+    {
+      "id": "junction-same-dir",
+      "requirement": "目录联接（junction）指向同一真实目录时拒绝",
+      "expected": {
+        "exitCode": 2,
+        "errorCode": "REFUSED_DATA_DIR_SAME"
+      },
+      "observed": {
+        "exitCode": 2,
+        "timedOut": false,
+        "errorCode": "REFUSED_DATA_DIR_SAME",
+        "errorMessage": "两份写入目录指向同一真实目录（含链接/联接），拒绝共享可写副本"
+      },
+      "pass": true
+    },
+    {
+      "id": "production-port",
+      "requirement": "任一显式端口命中生产保留端口时拒绝且不探测",
+      "expected": {
+        "exitCode": 2,
+        "errorCode": "REFUSED_PRODUCTION_TARGET"
+      },
+      "observed": {
+        "exitCode": 2,
+        "timedOut": false,
+        "errorCode": "REFUSED_PRODUCTION_TARGET",
+        "errorMessage": "--old-studio-port=3739 命中生产服务端口保留集，拒绝探测或连接"
+      },
+      "pass": true
+    },
+    {
+      "id": "production-assemble-url",
+      "requirement": "CG assemble 目标指向生产端口时拒绝且不连接",
+      "expected": {
+        "exitCode": 2,
+        "errorCode": "REFUSED_PRODUCTION_TARGET"
+      },
+      "observed": {
+        "exitCode": 2,
+        "timedOut": false,
+        "errorCode": "REFUSED_PRODUCTION_TARGET",
+        "errorMessage": "--old-cg-assemble-url 指向生产端口 3739，拒绝使用"
+      },
+      "pass": true
+    },
+    {
+      "id": "production-upstream-url",
+      "requirement": "受控模型上游指向生产端口时拒绝且不连接",
+      "expected": {
+        "exitCode": 2,
+        "errorCode": "REFUSED_PRODUCTION_TARGET"
+      },
+      "observed": {
+        "exitCode": 2,
+        "timedOut": false,
+        "errorCode": "REFUSED_PRODUCTION_TARGET",
+        "errorMessage": "--old-upstream-url 指向生产端口 3737，拒绝使用"
+      },
+      "pass": true
+    },
+    {
+      "id": "production-memory-dir",
+      "requirement": "数据目录指向真实生产记忆目录时拒绝",
+      "expected": {
+        "exitCode": 2,
+        "errorCode": "REFUSED_PRODUCTION_TARGET"
+      },
+      "observed": {
+        "exitCode": 2,
+        "timedOut": false,
+        "errorCode": "REFUSED_PRODUCTION_TARGET",
+        "errorMessage": "--old-data-dir 与生产根目录重叠：Z:\\DeepseekFatFish\\WorkArea\\fishmem\\memory"
+      },
+      "pass": true
+    },
+    {
+      "id": "source-tree-target",
+      "requirement": "数据目录位于源码树内时拒绝",
+      "expected": {
+        "exitCode": 2,
+        "errorCode": "REFUSED_SOURCE_TREE_TARGET"
+      },
+      "observed": {
+        "exitCode": 2,
+        "timedOut": false,
+        "errorCode": "REFUSED_SOURCE_TREE_TARGET",
+        "errorMessage": "--old-data-dir 位于源码目录 suiteCode（Z:\\DeepseekFatFish\\WorkArea\\交接文档\\memory-core\\v2.1-第一批\\C\\runs\\20261216-01\\negatives\\negatives-2026-12-16T14-40-36-738Z-32568\\stub-code\\suite-src）内，数据副本不得写进源码树"
+      },
+      "pass": true
+    },
+    {
+      "id": "snapshot-overlap",
+      "requirement": "数据目录与只读初始快照重叠时拒绝",
+      "expected": {
+        "exitCode": 2,
+        "errorCode": "REFUSED_INITIAL_SNAPSHOT_OVERLAP"
+      },
+      "observed": {
+        "exitCode": 2,
+        "timedOut": false,
+        "errorCode": "REFUSED_INITIAL_SNAPSHOT_OVERLAP",
+        "errorMessage": "--old-data-dir 与初始快照目录重叠（初始快照必须保持只读）"
+      },
+      "pass": true
+    },
+    {
+      "id": "existing-old-studio",
+      "requirement": "目标端口已有 memorycore-studio 实例时拒绝复用且不终止既有实例",
+      "expected": {
+        "exitCode": 2,
+        "errorCode": "REFUSED_PORT_IN_USE_OR_REUSE"
+      },
+      "observed": {
+        "exitCode": 2,
+        "timedOut": false,
+        "errorCode": "REFUSED_PORT_IN_USE_OR_REUSE",
+        "errorMessage": "--old-studio-port=3955 已被占用（memorycore-studio），拒绝复用旧实例或与既有进程冲突"
+      },
+      "pass": true,
+      "assertions": {
+        "bystanderStillListening": true,
+        "bystanderServiceStillAnswers": true,
+        "bystanderPidStillSame": true,
+        "observedProbeKind": "memorycore-studio",
+        "observedErrorDetailsPresent": true
+      }
+    },
+    {
+      "id": "existing-old-proxy",
+      "requirement": "目标端口已有 memorycore-proxy 实例时拒绝复用且不终止既有实例",
+      "expected": {
+        "exitCode": 2,
+        "errorCode": "REFUSED_PORT_IN_USE_OR_REUSE"
+      },
+      "observed": {
+        "exitCode": 2,
+        "timedOut": false,
+        "errorCode": "REFUSED_PORT_IN_USE_OR_REUSE",
+        "errorMessage": "--old-proxy-port=3966 已被占用（memorycore-proxy），拒绝复用旧实例或与既有进程冲突"
+      },
+      "pass": true,
+      "assertions": {
+        "bystanderStillListening": true,
+        "bystanderServiceStillAnswers": true,
+        "bystanderPidStillSame": true,
+        "observedProbeKind": "memorycore-proxy",
+        "observedErrorDetailsPresent": true
+      }
+    },
+    {
+      "id": "failure-cleanup",
+      "requirement": "服务启动后注入失败：只清理本次创建的 old-core，两端口释放，旁观服务未被终止",
+      "expected": {
+        "exitCode": 2,
+        "errorCode": "SIMULATED_FAILURE",
+        "cleanupAction": "terminated|already-exited",
+        "portsReleased": [
+          3974,
+          3975
+        ]
+      },
+      "observed": {
+        "exitCode": 2,
+        "timedOut": false,
+        "errorCode": "SIMULATED_FAILURE",
+        "errorMessage": "按 --simulate-failure-after 在 old-core 启动后注入失败，验证仅清理本次实例",
+        "oldCorePid": 29144,
+        "cleanupOldCore": {
+          "name": "old-core",
+          "pid": 29144,
+          "script": "mem-ui.mjs",
+          "action": "terminated"
+        },
+        "cleanupPorts": [
+          {
+            "port": 3974,
+            "released": true
+          },
+          {
+            "port": 3975,
+            "released": true
+          },
+          {
+            "port": 3979,
+            "released": true
+          }
+        ]
+      },
+      "assertions": {
+        "errorCodeSimulatedFailure": true,
+        "onlyOldCoreVerified": true,
+        "oldCoreCleanupTerminated": true,
+        "oldStudioPortReleased": true,
+        "oldProxyPortReleased": true,
+        "bystanderStillAlive": true,
+        "noRealModelCalls": true,
+        "snapshotDigestMatched": true
+      },
+      "pass": true
+    }
+  ]
+}

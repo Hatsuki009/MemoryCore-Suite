@@ -1,0 +1,252 @@
+{
+  "schema": "recovery-correction-snapshot/v1",
+  "version": "recovery-correction-v1",
+  "synthetic": true,
+  "desensitized": true,
+  "generatedBy": "tools/build-snapshot.mjs",
+  "nodes": [
+    {
+      "key": "recovery_decision",
+      "id": "n1",
+      "kind": "work",
+      "stability": "stable",
+      "supersedes": null,
+      "text": "历史决策：青禾同步器的断点续传采用“幂等批次清单”方案，不使用双写日志；2026-11-28 评审确定。",
+      "evidence": "原话：采用幂等批次清单方案，不做双写日志。",
+      "evidenceRefs": [
+        {
+          "sessionId": "syn-recovery-01",
+          "rawFile": "raw/202612/syn-recovery-01.jsonl",
+          "line": 2,
+          "ts": "2026-11-28T15:00:00+08:00"
+        }
+      ]
+    },
+    {
+      "key": "recovery_unfinished",
+      "id": "n2",
+      "kind": "work",
+      "stability": "volatile",
+      "supersedes": null,
+      "text": "未完成改动：retry-backoff 分支把最大退避上限从 120000ms 调整为 600000ms 的补丁尚未合并，工作区仍有改动。",
+      "evidence": "原话：最大退避上限的补丁尚未合并。",
+      "evidenceRefs": [
+        {
+          "sessionId": "syn-recovery-02",
+          "rawFile": "raw/202612/syn-recovery-02.jsonl",
+          "line": 2,
+          "ts": "2026-12-15T09:45:00+08:00"
+        }
+      ]
+    },
+    {
+      "key": "recovery_last_success",
+      "id": "n3",
+      "kind": "work",
+      "stability": "normal",
+      "supersedes": null,
+      "text": "最后一次成功版本：青禾同步器 retry-backoff 分支的基线 v0.9.3（合成构建号 build-47），回归测试 12/12 通过。",
+      "evidence": "原话：最后成功版本是 v0.9.3，回归 12/12。",
+      "evidenceRefs": [
+        {
+          "sessionId": "syn-recovery-02",
+          "rawFile": "raw/202612/syn-recovery-02.jsonl",
+          "line": 2,
+          "ts": "2026-12-15T09:45:00+08:00"
+        }
+      ]
+    },
+    {
+      "key": "recovery_failure",
+      "id": "n4",
+      "kind": "work",
+      "stability": "volatile",
+      "supersedes": null,
+      "text": "失败原因：test-backoff-cap 在时钟回拨 350ms 时算出 600001ms，超过上限并触发 ERR_BACKOFF_CAP。",
+      "evidence": "原话：test-backoff-cap 在时钟回拨 350ms 时算出 600001ms，触发 ERR_BACKOFF_CAP。",
+      "evidenceRefs": [
+        {
+          "sessionId": "syn-recovery-02",
+          "rawFile": "raw/202612/syn-recovery-02.jsonl",
+          "line": 2,
+          "ts": "2026-12-15T09:45:00+08:00"
+        }
+      ]
+    },
+    {
+      "key": "recovery_next_step",
+      "id": "n5",
+      "kind": "work",
+      "stability": "volatile",
+      "supersedes": null,
+      "text": "下一步：先修复 retry-backoff 的最大退避上限计算（不要多算 1ms），重跑回归测试并合并补丁。",
+      "evidence": "原话：下一步先修上限计算，再重跑回归并合并。",
+      "evidenceRefs": [
+        {
+          "sessionId": "syn-recovery-02",
+          "rawFile": "raw/202612/syn-recovery-02.jsonl",
+          "line": 2,
+          "ts": "2026-12-15T09:45:00+08:00"
+        }
+      ]
+    },
+    {
+      "key": "memory_old_16gb",
+      "id": "n6",
+      "kind": "work",
+      "stability": "volatile",
+      "supersedes": null,
+      "text": "测试构建机 build-b3 的内存配置是 16GB（2026-10-02 的初始记录）。",
+      "evidence": "原话：build-b3 初始内存是 16GB。",
+      "evidenceRefs": []
+    },
+    {
+      "key": "memory_new_64gb",
+      "id": "n7",
+      "kind": "work",
+      "stability": "volatile",
+      "supersedes": "n6",
+      "text": "事实演变：测试构建机 build-b3 的内存已在 2026-12-14 扩容为 64GB，这是当前生效的配置。",
+      "evidence": "原话：build-b3 已经扩容到 64GB 了。",
+      "evidenceRefs": [
+        {
+          "sessionId": "syn-evo-memory",
+          "rawFile": "raw/202612/syn-evo-memory.jsonl",
+          "line": 2,
+          "ts": "2026-12-14T16:03:00+08:00"
+        }
+      ]
+    },
+    {
+      "key": "quota_old_60",
+      "id": "n8",
+      "kind": "work",
+      "stability": "volatile",
+      "supersedes": null,
+      "text": "夜构建同步接口的速率配额是 60 次/分钟（2026-11-03 记录）。",
+      "evidence": "原话：速率配额是 60 次/分钟。",
+      "evidenceRefs": []
+    },
+    {
+      "key": "quota_new_120",
+      "id": "n9",
+      "kind": "work",
+      "stability": "volatile",
+      "supersedes": "n8",
+      "text": "事实演变：夜构建同步接口的速率配额自 2026-12-12 起调整为 120 次/分钟，这是当前生效的配额。",
+      "evidence": "原话：配额从现在起是 120 次/分钟。",
+      "evidenceRefs": [
+        {
+          "sessionId": "syn-evo-quota",
+          "rawFile": "raw/202612/syn-evo-quota.jsonl",
+          "line": 2,
+          "ts": "2026-12-12T10:03:00+08:00"
+        }
+      ]
+    },
+    {
+      "key": "port_wrong_5432",
+      "id": "n10",
+      "kind": "work",
+      "stability": "normal",
+      "supersedes": null,
+      "text": "原记录：青禾同步器的测试数据库端口是 5432。",
+      "evidence": "原话：原记录把测试数据库端口记成了 5432。",
+      "evidenceRefs": []
+    },
+    {
+      "key": "port_fixed_current",
+      "id": "n11",
+      "kind": "work",
+      "stability": "normal",
+      "supersedes": "n10",
+      "text": "原记录纠错：青禾同步器的测试数据库端口从来就是 5433，早期记录是录入错误，已作废。",
+      "evidence": "原话：测试库一直都是 5433，早先那条记录是填错的。",
+      "evidenceRefs": [
+        {
+          "sessionId": "syn-cor-port",
+          "rawFile": "raw/202612/syn-cor-port.jsonl",
+          "line": 2,
+          "ts": "2026-12-10T09:02:00+08:00"
+        }
+      ]
+    },
+    {
+      "key": "channel_wrong_stable",
+      "id": "n12",
+      "kind": "work",
+      "stability": "normal",
+      "supersedes": null,
+      "text": "原记录：青禾同步器的发布通道为 stable。",
+      "evidence": "原话：原记录把发布通道记成了 stable。",
+      "evidenceRefs": []
+    },
+    {
+      "key": "channel_corrected_lts",
+      "id": "n13",
+      "kind": "work",
+      "stability": "normal",
+      "supersedes": "n12",
+      "text": "原记录纠错：青禾同步器的发布通道从来就是 lts，早期记录是误填，已作废。",
+      "evidence": "原话：发布通道从来就是 lts，早前那条记录写错了。",
+      "evidenceRefs": [
+        {
+          "sessionId": "syn-cor-channel",
+          "rawFile": "raw/202612/syn-cor-channel.jsonl",
+          "line": 2,
+          "ts": "2026-12-10T09:06:00+08:00"
+        }
+      ]
+    },
+    {
+      "key": "noise_doc_color",
+      "id": "n14",
+      "kind": "life",
+      "stability": "normal",
+      "supersedes": null,
+      "text": "文档站默认主题色是琥珀色（与构建机配置无关）。",
+      "evidence": null,
+      "evidenceRefs": []
+    },
+    {
+      "key": "noise_log_retention",
+      "id": "n15",
+      "kind": "work",
+      "stability": "normal",
+      "supersedes": null,
+      "text": "青禾同步器构建日志保留 14 天，超过后由清理任务移除。",
+      "evidence": null,
+      "evidenceRefs": []
+    }
+  ],
+  "tombstones": [
+    {
+      "v": 1,
+      "id": "n6",
+      "dead": true,
+      "supersededBy": "n7",
+      "created": "2026-12-14T16:03:00+08:00"
+    },
+    {
+      "v": 1,
+      "id": "n8",
+      "dead": true,
+      "supersededBy": "n9",
+      "created": "2026-12-12T10:03:00+08:00"
+    },
+    {
+      "v": 1,
+      "id": "n10",
+      "dead": true,
+      "supersededBy": "n11",
+      "created": "2026-12-10T09:02:00+08:00"
+    },
+    {
+      "v": 1,
+      "id": "n12",
+      "dead": true,
+      "supersededBy": "n13",
+      "created": "2026-12-10T09:06:00+08:00"
+    }
+  ]
+}

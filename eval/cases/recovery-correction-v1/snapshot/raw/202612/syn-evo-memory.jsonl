@@ -1,0 +1,2 @@
+{"sessionId":"syn-evo-memory","ts":"2026-12-14T16:02:00+08:00","role":"user","text":"build-b3 的内存现在是多少？"}
+{"sessionId":"syn-evo-memory","ts":"2026-12-14T16:03:00+08:00","role":"assistant","text":"build-b3 已经扩容到 64GB 了，之前那台是旧配置。"}

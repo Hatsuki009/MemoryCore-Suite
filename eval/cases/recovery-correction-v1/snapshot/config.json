@@ -1,0 +1,186 @@
+{
+  "schema": 1,
+  "dataDir": ".",
+  "retrieve": {
+    "mode": "auto",
+    "weightsFull": {
+      "cosine": 0.4,
+      "bm25": 0.4,
+      "recency": 0.1,
+      "weight": 0.1
+    },
+    "weightsLexical": {
+      "cosine": 0,
+      "bm25": 0.75,
+      "recency": 0.125,
+      "weight": 0.125
+    },
+    "bm25Saturation": 5,
+    "bm25K1": 1.5,
+    "bm25B": 0.75,
+    "tagTfWeight": 2,
+    "hardTokenBoost": 0.3,
+    "hardTokenHalfLife": 0.02,
+    "cooccurBoost": 0,
+    "cooccurHalfLife": 6,
+    "topK": 8,
+    "minScoreFull": 0.3,
+    "minScoreLexical": 0.22,
+    "noiseMargin": 0.08,
+    "strongScore": 0.6,
+    "minCandidatesForNoise": 4,
+    "dedupeByHash": true,
+    "halfLifeDays": {
+      "work": 60,
+      "style": 90,
+      "skill": 365,
+      "life": 365
+    },
+    "defaultWeight": 0.5,
+    "scopeBoost": {
+      "user": 0.02,
+      "workspace": 0.01,
+      "global": 0
+    },
+    "entityBridge": {
+      "enabled": false,
+      "seedTopK": 3,
+      "maxBridgeItems": 2,
+      "decay": 0.65,
+      "maxDfRatio": 0.06,
+      "maxDfCap": 24,
+      "minSeedScore": 0.25
+    },
+    "deepRecall": {
+      "enabled": true,
+      "autoOnWork": true,
+      "entityBridge": true,
+      "rawBackfill": true,
+      "maxRawHits": 2,
+      "maxRawChars": 360,
+      "budgetMultiplier": 1.5,
+      "llmFollowup": {
+        "enabled": false,
+        "endpoint": "",
+        "model": "",
+        "apiKeyEnv": "",
+        "timeoutMs": 3500,
+        "maxFollowups": 2
+      }
+    }
+  },
+  "guard": {
+    "jaccardThreshold": 0.8,
+    "maxLenRatio": 2,
+    "minCharsForNearDup": 30,
+    "warnChars": 300,
+    "threatScan": true
+  },
+  "inject": {
+    "maxItems": 8,
+    "maxChars": 1000,
+    "workFloor": 2,
+    "repeatWindow": 5,
+    "taskMaxLines": 5,
+    "tail": "（细节在 work/ 与 life/ 分册，要展开就翻；这些是顺着话头想起来的，不是全部）",
+    "budgetTiers": [
+      {
+        "atRatio": 0,
+        "maxChars": 1000
+      },
+      {
+        "atRatio": 0.65,
+        "maxChars": 500
+      },
+      {
+        "atRatio": 0.85,
+        "maxChars": 300
+      }
+    ]
+  },
+  "task": {
+    "maxChars": 400,
+    "staleHours": 24
+  },
+  "opening": {
+    "enabled": true,
+    "owner": "bridge",
+    "maxChars": 800,
+    "keepDays": 7
+  },
+  "memory": {
+    "injectOwner": "auto",
+    "pinned": true,
+    "pinnedMaxChars": 1000
+  },
+  "extract": {
+    "enabled": true,
+    "everyTurns": 4,
+    "minMessages": 8,
+    "maxMessages": 60,
+    "minChars": 1200,
+    "minIntervalMs": 120000,
+    "maxTokens": 1200,
+    "maxItems": 24,
+    "temperature": 0.1,
+    "timeoutMs": 90000,
+    "maxBuffer": 200,
+    "provider": "",
+    "model": "",
+    "source": "plugin:auto-extract"
+  },
+  "sessionFlags": {
+    "defaultCollect": true,
+    "defaultInject": true
+  },
+  "snapshot": {
+    "enabled": true,
+    "keepDays": 30,
+    "keepWeekly": 8,
+    "minIntervalHours": 24
+  },
+  "review": {
+    "top1Tolerance": 0.5,
+    "maxOrphanItems": 20
+  },
+  "embedding": {
+    "mode": "auto",
+    "model": null,
+    "dim": 512,
+    "endpoint": "",
+    "apiKeyEnv": "",
+    "timeoutMs": 2500,
+    "batchSize": 32
+  },
+  "enhancer": {
+    "enabled": false,
+    "expand": {
+      "enabled": false,
+      "endpoint": "",
+      "model": "",
+      "apiKeyEnv": "",
+      "timeoutMs": 300,
+      "maxTerms": 6
+    },
+    "rerank": {
+      "enabled": false,
+      "endpoint": "",
+      "model": "",
+      "apiKeyEnv": "",
+      "timeoutMs": 400,
+      "topN": 24,
+      "blendWeight": 0.65
+    }
+  },
+  "raw": {
+    "autoExport": false,
+    "exportDir": "./raw"
+  },
+  "lock": {
+    "timeoutMs": 5000,
+    "staleMs": 60000
+  },
+  "sourceRoots": [
+    "."
+  ]
+}

@@ -1,0 +1,2 @@
+{"sessionId":"syn-cor-channel","ts":"2026-12-10T09:05:00+08:00","role":"user","text":"发布通道以纠错记录为准是哪个？"}
+{"sessionId":"syn-cor-channel","ts":"2026-12-10T09:06:00+08:00","role":"assistant","text":"发布通道从来就是 lts，早前那条记录写错了。"}
