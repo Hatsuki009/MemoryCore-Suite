@@ -97,6 +97,10 @@ export function probeLocalAgents(env = process.env) {
   const workbuddyBin = findExecutable([
     env.IM_GATEWAY_WORKBUDDY_BIN || '',
     path.join(WORKAREA_DIR, 'codebuddy-cli', 'node_modules', '.bin', IS_WIN ? 'codebuddy.cmd' : 'codebuddy'),
+    // A local suite can be nested one level below the existing CLI installation.
+    ...(existsSync(path.join(WORKAREA_DIR, 'sources.json'))
+      ? [path.join(WORKAREA_DIR, '..', 'codebuddy-cli', 'node_modules', '.bin', IS_WIN ? 'codebuddy.cmd' : 'codebuddy')]
+      : []),
     path.join(npmBin, 'codebuddy.cmd'),
     'codebuddy',
   ]);

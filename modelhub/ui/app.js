@@ -1,5 +1,6 @@
 // modelhub/ui/app.js —— 本地可视化管理界面逻辑（零依赖原生 ESM）
 
+const compact = new URLSearchParams(location.search).get('view') !== 'full';
 const state = {
   health: null,
   vault: null,
@@ -162,7 +163,7 @@ async function api(path, opts = {}) {
 // ==================== 全局状态加载 ====================
 async function refreshAll() {
   try {
-    const data = await api('/api/state');
+    const data = await api(compact ? '/api/state?view=bindings' : '/api/state');
     state.health = data.health;
     state.vault = data.vault || null;
     state.providers = data.providers || [];
@@ -184,6 +185,10 @@ async function refreshAll() {
     $('#stat-today-tok').textContent = fmtNum(state.quickStats?.today?.totalTokens ?? 0);
     updateLockButton();
 
+    if (compact) {
+      renderBindings();
+      return;
+    }
     renderProviders();
     renderAliases();
     renderBindings();
@@ -1969,7 +1974,7 @@ function bindEvents() {
       tab.classList.add('active');
       $(`#panel-${tab.dataset.tab}`).classList.add('active');
       if (tab.dataset.tab === 'ledger') refreshLedger();
-      if (tab.dataset.tab === 'bindings') autoSyncBindingsOnOpen(true);
+      if (!compact && tab.dataset.tab === 'bindings') autoSyncBindingsOnOpen(true);
       if (tab.dataset.tab === 'settings') refreshAutostartStatus();
     });
   });
@@ -2550,7 +2555,7 @@ function bindEvents() {
       hideAuthGate();
       toast('已解锁 ModelHub 管理台', 'ok');
       await refreshAll();
-      autoSyncBindingsOnOpen(true);
+      if (!compact) autoSyncBindingsOnOpen(true);
     } catch (err) {
       errEl.textContent = err.message || '网络异常';
       errEl.classList.remove('hidden');
@@ -2695,9 +2700,16 @@ async function bootApp() {
   }
   await refreshAll();
   // 打开页面即自动后台同步本机 DSH 会话当前模型与接入状态
-  autoSyncBindingsOnOpen(true);
+  if (!compact) autoSyncBindingsOnOpen(true);
 }
 
+if (compact) {
+  document.querySelectorAll('.tab, .top-metrics .mini-stat').forEach(el => el.classList.add('hidden'));
+  $('#panel-providers').classList.remove('active');
+  $('#panel-bindings').classList.add('active');
+  $('#full-view').classList.remove('hidden');
+  $('#compact-view').classList.add('hidden');
+}
 bindEvents();
 $('#ob-close-btn')?.addEventListener('click', () => finishOnboarding(false));
 $('#ob-skip-btn')?.addEventListener('click', () => finishOnboarding(false));

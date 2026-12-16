@@ -68,15 +68,7 @@ import {
 import { checkEnhancer, embedTexts } from './enhancer.mjs';
 import { loadVectors, syncVectors } from './vectors.mjs';
 import { readBotRouteConfig, resolveBotRoute, writeBotRouteConfig } from './bot-route.mjs';
-import {
-  defaultTobsDir,
-  disableModelHubTakeover,
-  enableModelHubTakeover,
-  readTobsSyncState,
-  scanTobsBots,
-  syncAllTobsBots,
-  syncTobsBot,
-} from './tobs-sync.mjs';
+import { readJsonBody, sendJson } from './studio-http.mjs';
 import { DEFAULT_QUOTA, applyQuota, dedupeItems, renderBlock, trimByChars } from './inject.mjs';
 import { recallNarrative, shouldRecallNarrative } from './narrative.mjs';
 import { detectTurnMode, isOpsText } from './mode.mjs';
@@ -458,41 +450,6 @@ async function extractSessionMemories(root, sess, provider, opts = {}) {
   };
 }
 
-function readJsonBody(req, maxBytes = 2 * 1024 * 1024) {
-  return new Promise((resolveBody, rejectBody) => {
-    const chunks = [];
-    let total = 0;
-    req.on('data', (c) => {
-      total += c.length;
-      if (total > maxBytes) {
-        rejectBody(new Error('请求体过大'));
-        req.destroy();
-        return;
-      }
-      chunks.push(c);
-    });
-    req.on('end', () => {
-      const text = Buffer.concat(chunks).toString('utf8').trim();
-      if (!text) return resolveBody({});
-      try {
-        resolveBody(JSON.parse(text));
-      } catch {
-        rejectBody(new Error('请求体不是合法 JSON'));
-      }
-    });
-    req.on('error', rejectBody);
-  });
-}
-
-function sendJson(res, status, data) {
-  const body = JSON.stringify(data);
-  res.writeHead(status, {
-    'content-type': 'application/json; charset=utf-8',
-    'cache-control': 'no-store',
-  });
-  res.end(body);
-}
-
 function sendHtml(res, html) {
   res.writeHead(200, {
     'content-type': 'text/html; charset=utf-8',
@@ -808,6 +765,12 @@ export function createStudioServer(opts = {}) {
       const pathname = url.pathname;
       const method = (req.method || 'GET').toUpperCase();
 
+      // Dispatch only the model protocol to the companion. Its server never listens in shared mode.
+      if (opts.sharedProxy && (pathname === '/health' || pathname.startsWith('/v1/') || pathname.startsWith('/p/'))) {
+        opts.sharedProxy.server.emit('request', req, res);
+        return;
+      }
+
       // 首页 UI
       if (method === 'GET' && (pathname === '/' || pathname === '/index.html')) {
         if (!existsSync(UI_HTML_PATH)) {
@@ -843,7 +806,11 @@ export function createStudioServer(opts = {}) {
 
       // 生态全景：组件状态 + 可接入 MCP 客户端（只读探测）
       if (method === 'GET' && pathname === '/api/ecosystem') {
-        sendJson(res, 200, { ok: true, ...(await listEcosystem({ dir: root })) });
+        sendJson(res, 200, { ok: true, ...(await listEcosystem({
+          dir: root,
+          studioUrl: 'http://' + host + ':' + server.address().port + '/',
+          proxyUrl: getProxyStatus?.()?.url,
+        })) });
         return;
       }
 
@@ -957,121 +924,9 @@ export function createStudioServer(opts = {}) {
         sendJson(res, 200, { ok: true, provider: publicProvider(item), providers: list.map(publicProvider) });
         return;
       }
-      if (method === 'POST' && pathname === '/api/providers/sync-modelhub') {
-        const body = await readJsonBody(req);
-        const hubBase = String(body.hubUrl || 'http://127.0.0.1:3738').trim().replace(/\/+$/, '');
-        if (!/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(hubBase)) {
-          sendJson(res, 400, { ok: false, error: '仅允许对接本机 ModelHub 地址（如 http://127.0.0.1:3738）' });
-          return;
-        }
-        let catData = null;
-        try {
-          const r = await fetchFn(`${hubBase}/api/catalog`, { signal: AbortSignal.timeout(4000) });
-          if (!r.ok) throw new Error(`HTTP ${r.status}`);
-          catData = await r.json();
-        } catch (err) {
-          sendJson(res, 502, {
-            ok: false,
-            error: `未能连接本地 ModelHub（${hubBase}）：${err?.message || err}。请先启动桌面「ModelHub 网关」快捷方式。`,
-          });
-          return;
-        }
-        const aliases = Array.isArray(catData?.aliases)
-          ? catData.aliases.filter((a) => a && a.enabled !== false && a.id)
-          : [];
-        const gatewayUrl = String(catData?.gatewayUrl || `${hubBase}/v1`);
-        const list = loadProviders(root);
-        const synced = [];
-        const targetAliases = aliases.length
-          ? aliases
-          : [{ id: 'chat-fast', name: '日常快聊' }];
-        for (const a of targetAliases) {
-          const id = `modelhub-${a.id}`;
-          const idx = list.findIndex((p) => p.id === id);
-          const prev = idx >= 0 ? list[idx] : {};
-          const item = {
-            id,
-            name: `ModelHub · ${a.name || a.id}`,
-            baseUrl: gatewayUrl,
-            model: a.id,
-            apiKey: 'mh-memorycore-studio',
-            temperature: prev.temperature ?? 0.7,
-            systemPrompt: prev.systemPrompt ?? '',
-          };
-          if (idx >= 0) list[idx] = item;
-          else list.unshift(item);
-          synced.push(item.id);
-        }
-        saveProviders(root, list);
-        sendJson(res, 200, {
-          ok: true,
-          hubUrl: hubBase,
-          gatewayUrl,
-          synced,
-          providers: list.map(publicProvider),
-        });
-        return;
-      }
-      if (method === 'POST' && pathname === '/api/providers/sync-magpie') {
-        const body = await readJsonBody(req);
-        const magpieBase = String(body.magpieUrl || 'http://127.0.0.1:3425').trim().replace(/\/+$/, '');
-        if (!/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(magpieBase)) {
-          sendJson(res, 400, { ok: false, error: '仅允许对接本机 Magpie 地址（如 http://127.0.0.1:3425）' });
-          return;
-        }
-        let modelsData = null;
-        try {
-          const r = await fetchFn(`${magpieBase}/v1/models`, { signal: AbortSignal.timeout(4000) });
-          if (!r.ok) throw new Error(`HTTP ${r.status}`);
-          modelsData = await r.json();
-        } catch (err) {
-          sendJson(res, 502, {
-            ok: false,
-            error: `未能连接本地 Magpie（${magpieBase}）：${err?.message || err}。请先启动 Magpie。`,
-          });
-          return;
-        }
-        const allIds = Array.isArray(modelsData?.data)
-          ? modelsData.data.map((m) => String(m?.id ?? '').trim()).filter(Boolean)
-          : [];
-        // 过滤掉 memorycore-* 自身反代，防止 Studio 直连 Magpie 时套娃；优先收口非 memorycore 路由组与精选 auto/ 池
-        const safeIds = allIds.filter((id) => !/^memorycore[-/]/i.test(id) && !/^group\/(qq-chat|dafayu|tobs-)/i.test(id));
-        const groups = safeIds.filter((id) => id.startsWith('group/'));
-        const autos = safeIds.filter((id) => id.startsWith('auto/')).slice(0, 8);
-        const picked = [...new Set([...groups, ...autos])];
-        if (!picked.length && safeIds.length) picked.push(...safeIds.slice(0, 6));
-        if (!picked.length) picked.push('group/dsh');
-
-        const gatewayUrl = `${magpieBase}/v1`;
-        const list = loadProviders(root);
-        const synced = [];
-        for (const modelId of picked) {
-          const slug = modelId.replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/^-|-$/g, '').slice(0, 48);
-          const id = `magpie-${slug}`;
-          const idx = list.findIndex((p) => p.id === id);
-          const prev = idx >= 0 ? list[idx] : {};
-          const item = {
-            id,
-            name: `Magpie · ${modelId}`,
-            baseUrl: gatewayUrl,
-            model: modelId,
-            apiKey: String(body.apiKey ?? prev.apiKey ?? 'magpie-local').trim() || 'magpie-local',
-            temperature: prev.temperature ?? 0.7,
-            systemPrompt: prev.systemPrompt ?? '',
-          };
-          if (idx >= 0) list[idx] = item;
-          else list.unshift(item);
-          synced.push(item.id);
-        }
-        saveProviders(root, list);
-        sendJson(res, 200, {
-          ok: true,
-          magpieUrl: magpieBase,
-          gatewayUrl,
-          totalFound: allIds.length,
-          synced,
-          providers: list.map(publicProvider),
-        });
+      if (method === 'POST' && ['/api/providers/sync-modelhub', '/api/providers/sync-magpie'].includes(pathname)) {
+        const { syncProviders } = await import('./studio-provider-sync.mjs');
+        await syncProviders({ req, res, pathname, root, fetchFn, loadProviders, saveProviders, publicProvider });
         return;
       }
 
@@ -1080,6 +935,14 @@ export function createStudioServer(opts = {}) {
         const persisted = readProxyUpstreamConfig(root);
         const live = getProxyStatus ? getProxyStatus() : null;
         const currentUpstream = live?.upstream || persisted?.upstream || PROXY_UPSTREAM_PRESETS.modelhub;
+        if (url.searchParams.get('summary') === '1') {
+          sendJson(res, 200, {
+            ok: true, upstream: currentUpstream, proxy: live,
+            preset: live?.preset || persisted?.preset || inferUpstreamPreset(currentUpstream),
+            modelMap: live?.modelMap || persisted?.modelMap || {},
+          });
+          return;
+        }
         const probeLocal = async (urlStr) => {
           try {
             const r = await fetchFn(urlStr, { signal: AbortSignal.timeout(700) });
@@ -2027,74 +1890,9 @@ export function createStudioServer(opts = {}) {
         return;
       }
 
-      // tobs (botharness) Bot 自动扫描、角色同步与 ModelHub 零侵入接管
-      if (method === 'GET' && pathname === '/api/tobs/scan') {
-        const tobsDir = url.searchParams.get('tobsDir') || defaultTobsDir();
-        const modelhubUrl = url.searchParams.get('modelhubUrl') || undefined;
-        const proxyUrl = url.searchParams.get('proxyUrl') || undefined;
-        const probeModelHub = url.searchParams.get('probeModelHub') !== '0';
-        const out = await scanTobsBots(root, { tobsDir, modelhubUrl, proxyUrl, probeModelHub });
-        sendJson(res, 200, { ...out, savedCount: Object.keys(readTobsSyncState(root).bots || {}).length });
-        return;
-      }
-
-      if (method === 'POST' && pathname === '/api/tobs/sync') {
-        const body = await readJsonBody(req);
-        const commonOpts = {
-          tobsDir: body?.tobsDir || undefined,
-          modelhubUrl: body?.modelhubUrl || undefined,
-          proxyUrl: body?.proxyUrl || undefined,
-          takeover: body?.takeover === true,
-          force: body?.force === true,
-          syncDsh: body?.syncDsh !== false,
-          profiles: Array.isArray(body?.profiles) ? body.profiles : undefined,
-        };
-        if (body?.all === true || !body?.slug) {
-          const out = await syncAllTobsBots(root, commonOpts);
-          sendJson(res, out.ok ? 200 : 207, out);
-          return;
-        }
-        const out = await syncTobsBot(root, String(body.slug), {
-          ...commonOpts,
-          personaId: body?.personaId || undefined,
-          aliasId: body?.aliasId || undefined,
-        });
-        if (!out.ok) return sendJson(res, 400, out);
-        const scan = await scanTobsBots(root, {
-          tobsDir: commonOpts.tobsDir,
-          modelhubUrl: commonOpts.modelhubUrl,
-          proxyUrl: commonOpts.proxyUrl,
-          probeModelHub: true,
-        });
-        sendJson(res, 200, { ...out, scan });
-        return;
-      }
-
-      if (method === 'POST' && pathname === '/api/tobs/takeover') {
-        const body = await readJsonBody(req);
-        const slug = String(body?.slug || '').trim();
-        if (!slug) return sendJson(res, 400, { ok: false, error: 'slug 必填' });
-        const enable = body?.enable !== false;
-        const commonOpts = {
-          tobsDir: body?.tobsDir || undefined,
-          modelhubUrl: body?.modelhubUrl || undefined,
-          proxyUrl: body?.proxyUrl || undefined,
-          personaId: body?.personaId || undefined,
-          aliasId: body?.aliasId || undefined,
-          syncDsh: body?.syncDsh !== false,
-          profiles: Array.isArray(body?.profiles) ? body.profiles : undefined,
-        };
-        const out = enable
-          ? await enableModelHubTakeover(root, slug, commonOpts)
-          : await disableModelHubTakeover(root, slug, commonOpts);
-        if (!out.ok) return sendJson(res, out.modelhubOffline ? 503 : 400, out);
-        const scan = await scanTobsBots(root, {
-          tobsDir: commonOpts.tobsDir,
-          modelhubUrl: commonOpts.modelhubUrl,
-          proxyUrl: commonOpts.proxyUrl,
-          probeModelHub: true,
-        });
-        sendJson(res, 200, { ...out, scan });
+      if (pathname.startsWith('/api/tobs/')) {
+        const { handleTobs } = await import('./studio-tobs.mjs');
+        await handleTobs({ req, res, url, method, root });
         return;
       }
 

@@ -18,6 +18,7 @@
     "start:legacy": "node fishmem/bin/mem-ui.mjs",
     "test": "npm test --workspaces && node --test test/*.test.mjs",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "test:suite": "node --test test/*.test.mjs"
+    "test:suite": "node --test test/*.test.mjs",
+    "start:hub": "node modelhub/bin/modelhub.mjs --magpie --no-open"
   }
 }

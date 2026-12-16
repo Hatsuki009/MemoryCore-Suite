@@ -126,3 +126,11 @@ export const DEFAULT_ALIASES = [
     ],
   },
 ];
+
+// New installations only. Magpie owns upstream credentials and failover.
+export const MAGPIE_ROUTES = [
+  { id: 'chat-fast', name: '日常快聊', model: 'auto/deepseek-v4.1-flash' },
+  { id: 'chat-pro', name: '复杂推理', model: 'auto/deepseek-v4-pro' },
+  { id: 'extract-cheap', name: '记忆抽取', model: 'auto/deepseek-v4.1-flash' },
+  { id: 'dsh', name: 'DSH', model: 'group/dsh' },
+];

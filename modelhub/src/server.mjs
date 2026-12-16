@@ -7,9 +7,13 @@ import { randomBytes } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { DEFAULT_HOST, DEFAULT_PORT } from './defaults.mjs';
+import { DEFAULT_HOST, DEFAULT_PORT, MAGPIE_ROUTES } from './defaults.mjs';
 import { getVaultStatus, hashPassword, verifyPassword } from './vault.mjs';
 import {
+  aliasesPath,
+  providersPath,
+  saveAliases,
+  saveProviders,
   deleteAlias,
   deleteProvider,
   ensureDataDir,
@@ -181,6 +185,15 @@ export function createModelHubServer(opts = {}) {
   }
   const dataDir = resolve(opts.dataDir ?? join(REPO_ROOT, 'data'));
   ensureDataDir(dataDir);
+  if (opts.magpie && !existsSync(providersPath(dataDir)) && !existsSync(aliasesPath(dataDir))) {
+    saveProviders(dataDir, [{
+      id: 'magpie', name: 'Magpie', baseUrl: 'http://127.0.0.1:3425/v1',
+      models: [...new Set(MAGPIE_ROUTES.map(route => route.model))],
+    }]);
+    saveAliases(dataDir, MAGPIE_ROUTES.map(({ id, name, model }) => ({
+      id, name, targets: [{ providerId: 'magpie', model }],
+    })));
+  }
   // 首次启动即初始化骨架文件，方便用户查看与备份
   loadProviders(dataDir);
   loadAliases(dataDir);
@@ -707,6 +720,16 @@ export function createModelHubServer(opts = {}) {
         const aliases = loadAliases(dataDir);
         const addr = server.address();
         const actualPort = typeof addr === 'object' && addr ? addr.port : port;
+        if (urlObj.searchParams.get('view') === 'bindings') {
+          return sendJson(res, 200, {
+            ok: true,
+            health: { version: PKG_VERSION, gatewayUrl: 'http://' + host + ':' + actualPort + '/v1' },
+            providers: providers.map(({ id, name, enabled, models }) => ({ id, name, enabled, models })),
+            aliases: aliases.map(({ id, name, enabled }) => ({ id, name, enabled })),
+            settings: { adminAuth: { enabled: Boolean(settings.adminAuth?.enabled) } },
+            bindings: buildBindingsView(loadBindings(dataDir)),
+          }, corsHeaders);
+        }
         const todayLedger = queryLedger(dataDir, { range: 'today', limit: 1 });
         const weekLedger = queryLedger(dataDir, { range: '7d', limit: 1 });
         return sendJson(res, 200, {

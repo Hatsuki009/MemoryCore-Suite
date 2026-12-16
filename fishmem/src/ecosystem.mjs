@@ -110,10 +110,23 @@ export const COMPONENTS = Object.freeze([
     note: '三档参与粒度（exclude/summary/full）、带行号引用召回、默认休眠零污染，支持 organs.json 与 MCP 双入口。',
   },
   {
+    id: 'magpie',
+    name: 'Magpie',
+    role: '模型供应商与协议管理',
+    whenNeeded: '在 Magpie 桌面端管理账号、模型路由和用量。',
+    dirs: ['magpie'],
+    ports: [3425],
+    repo: null,
+    repoState: 'external',
+    install: null,
+    update: null,
+    note: '本机桌面应用，HTTP 入口提供服务状态与模型目录。',
+  },
+  {
     id: 'modelhub',
     name: 'modelhub',
-    role: '本地模型统一路由网关',
-    whenNeeded: '同时使用多家 API/本地 Ollama、需要统一别名路由、Key 加密保险库与自动故障降级时按需安装。',
+    role: '会话绑定与兼容网关',
+    whenNeeded: '保留已有 DSH、工作区和会话绑定、逻辑别名与本地脱敏。',
     dirs: ['modelhub'],
     ports: [3738],
     repo: 'https://github.com/Hatsuki009/ModelHub',
@@ -129,14 +142,14 @@ export const COMPONENTS = Object.freeze([
     name: 'channel-organ',
     role: '通道与多端接入器官',
     whenNeeded: '需要把记忆核接到 QQ / 聊天机器人等多端消息通道时按需安装。',
-    dirs: ['channel-organ'],
-    ports: [],
+    dirs: ['channel-organ', 'im-gateway'],
+    ports: [3743],
     repo: 'https://github.com/Hatsuki009/channel-organ',
     repoState: 'published',
     install: 'git clone {repo} {dir}',
     update: 'git -C {dir} pull --ff-only',
     organMount: null,
-    startCmd: null,
+    startCmd: 'node {dir}/bin/im-gateway.mjs',
     note: '独立通道接入外设仓库（替代旧 qq-bridge，负责多端消息接入与桥接）。',
   },
   {
@@ -151,7 +164,7 @@ export const COMPONENTS = Object.freeze([
     install: null,
     update: null,
     organMount: null,
-    startCmd: null,
+    startCmd: 'node {dir}/bin/strategy-router.mjs',
     note: '3742 单框桌面工作台与多执行手调度（fast-http / deep-http / codex-cli / qoder-cli）；仓库待建。',
   },
   {
@@ -258,7 +271,7 @@ export function planGithubAction(id, action = 'install') {
           : `${spec.name} 尚未建仓，GitHub 安装/更新接口已预留`,
     };
   }
-  const dir = join(WORKSPACE_ROOT, spec.dirs[0]);
+  const dir = spec.dirs.map(d => join(WORKSPACE_ROOT, d)).find(existsSync) || join(WORKSPACE_ROOT, spec.dirs[0]);
   const command = tpl
     .replaceAll('{repo}', spec.repo)
     .replaceAll('{dir}', dir)
@@ -471,6 +484,9 @@ export async function executeEcosystemAction(id, action = 'install', opts = {}) 
     if (!existingDir) {
       return { ok: false, id: spec.id, action, error: `${spec.name} 尚未安装，请先执行安装` };
     }
+    if (!existsSync(join(existingDir, '.git'))) {
+      return { ok: false, id: spec.id, action, error: '组件由整合仓库管理，请在项目根目录更新' };
+    }
     const gitResult = await runProcess('git', ['-C', existingDir, 'pull', '--ff-only']);
     if (!gitResult.ok) {
       return {
@@ -501,13 +517,20 @@ export async function executeEcosystemAction(id, action = 'install', opts = {}) 
 export async function listEcosystem(opts = {}) {
   const memDir = opts.dir || join(PKG_ROOT, 'memory');
   const mountMap = readOrganMountMap(memDir);
+  const studioUrl = opts.studioUrl || 'http://127.0.0.1:3737/';
+  const proxyUrl = opts.proxyUrl || 'http://127.0.0.1:3739/v1';
+  const studioPort = Number(new URL(studioUrl).port);
+  const proxyPort = Number(new URL(proxyUrl).port);
   const components = await Promise.all(
     COMPONENTS.map(async (spec) => {
-      const status = await probeComponent(spec);
+      const ports = spec.id === 'memory-core' ? [...new Set([studioPort, proxyPort])] : spec.ports;
+      const status = await probeComponent({ ...spec, ports });
+      const bundled = Boolean(status.dir && !existsSync(join(status.dir, '.git')) && existsSync(join(WORKSPACE_ROOT, 'sources.json')));
       const mounted = spec.organMount ? mountMap.get(spec.id) === true : false;
       const startCmd = spec.startCmd && status.dir ? spec.startCmd.replaceAll('{dir}', status.dir) : spec.startCmd || null;
       return {
         ...spec,
+        ports, bundled,
         organMountable: Boolean(spec.organMount),
         mounted,
         startCmd,
@@ -520,31 +543,30 @@ export async function listEcosystem(opts = {}) {
   const installedOptional = optionalPublished.filter((c) => c.status.present);
   const coreComp = components.find((c) => c.id === 'memory-core');
   const corePorts = coreComp?.status?.ports || [];
-  const studioOnline = corePorts.some((p) => p.port === 3737 && p.listening);
-  const proxyOnline = corePorts.some((p) => p.port === 3739 && p.listening);
+  const studioOnline = corePorts.some((p) => p.port === studioPort && p.listening);
+  const proxyOnline = corePorts.some((p) => p.port === proxyPort && p.listening);
 
   const onboarding = {
-    studioUrl: opts.studioUrl || 'http://127.0.0.1:3737/',
-    proxyUrl: opts.proxyUrl || 'http://127.0.0.1:3739/v1',
+    studioUrl, proxyUrl,
     memoryDir: resolve(memDir),
     steps: [
       {
         step: 1,
         title: '基础记忆核就绪',
         done: true,
-        summary: `Studio 3737 ${studioOnline ? '在线' : '按需启动'} · 透明反代 3739 ${proxyOnline ? '在线' : '按需启动'}`,
+        summary: `Studio ${studioPort} ${studioOnline ? '在线' : '按需启动'} · 透明反代 ${proxyPort} ${proxyOnline ? '在线' : '按需启动'}`,
       },
       {
         step: 2,
         title: '接入 AI 客户端',
         done: false,
-        summary: '任选其一：执行 npx memory-core connect <claude|cursor|windsurf|cline|claude-code> --write 接入 MCP，或将 OpenAI 客户端 Base URL 改为 http://127.0.0.1:3739/v1',
+        summary: `通过 MCP 接入记忆，或使用代理地址 ${proxyUrl}`,
       },
       {
         step: 3,
         title: '按需选装附属器官',
         done: installedOptional.length > 0,
-        summary: `已安装 ${installedOptional.length}/${optionalPublished.length} 个已发布附属组件，可随时在 Studio (http://127.0.0.1:3737/) 或通过 AI 引导按需安装`,
+        summary: `已安装 ${installedOptional.length}/${optionalPublished.length} 个已发布附属组件，可随时在 Studio (${studioUrl}) 或通过 AI 引导按需安装`,
       },
     ],
     recommendedOnDemand: optionalPublished.map((c) => ({

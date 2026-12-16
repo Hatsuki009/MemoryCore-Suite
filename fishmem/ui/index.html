@@ -568,14 +568,14 @@
     <button class="nav-btn active" data-page="home"><span>⚡</span><span>控制首页</span></button>
     <button class="nav-btn" data-page="personas"><span>🎭</span><span>角色与拆卡</span><span class="pill-cnt" id="navPersonaCnt">0</span></button>
     <button class="nav-btn" data-page="immune"><span>🩺</span><span>记忆养护</span><span class="pill-cnt" id="navZombieCnt">0</span></button>
-    <button class="nav-btn" data-page="routing"><span>🔌</span><span>接入与网关</span><span class="pill-cnt" id="navTobsCnt">0</span></button>
+    <button class="nav-btn" data-page="routing"><span>🔌</span><span>接入与组件</span></button>
     <a class="nav-btn" href="/ext/im-gateway/" style="text-decoration:none;color:inherit"><span>🤖</span><span>Bot 通道</span><span class="pill-cnt">IM</span></a>
 
     <div class="nav-sec">下级工具</div>
     <button class="nav-btn" data-page="chat"><span>💬</span><span>海马体试聊</span></button>
 
     <div class="nav-foot">
-      <div class="nav-status"><span class="dot-live"></span><span id="navProxyStatus">3739 反代在线</span></div>
+      <div class="nav-status"><span class="dot-live"></span><span id="navProxyStatus">检查代理状态…</span></div>
       <div style="display:flex;gap:6px;">
         <button class="sw collect btn-sm" id="defCollect" role="switch" aria-checked="true" style="flex:1;justify-content:center;" title="新会话默认采集"><span class="dot"></span>默认采集</button>
         <button class="sw inject btn-sm" id="defInject" role="switch" aria-checked="true" style="flex:1;justify-content:center;" title="新会话默认注入"><span class="dot"></span>默认注入</button>
@@ -588,7 +588,7 @@
     <header class="topbar">
       <div>
         <div class="page-title" id="pageTitle">⚡ 控制首页</div>
-        <div class="page-desc" id="pageDesc">高频切换一屏直达：反代角色热切、跨端采集/注入开关、习惯层与网关路由</div>
+        <div class="page-desc" id="pageDesc">切换角色、管理采集与注入、打开本机项目</div>
       </div>
       <div class="top-actions">
         <div class="theme-switch" id="themeSwitch" title="切换工作台主题配色">
@@ -606,7 +606,7 @@
       <section class="page active" id="page-home">
         <div class="kpi-row">
           <div class="kpi-card">
-            <div class="kpi-k">当前反代生效角色（3739）</div>
+            <div class="kpi-k">代理当前角色</div>
             <div class="kpi-v" id="kpiActivePersona" style="color:var(--cyan);">—</div>
             <div class="kpi-sub" id="kpiActiveSession">会话：proxy-default</div>
           </div>
@@ -621,17 +621,16 @@
             <div class="kpi-sub" id="kpiRefRate">30天引用率 —</div>
           </div>
           <div class="kpi-card">
-            <div class="kpi-k">3739 实时上游路由 <span id="kpiModelMap" class="mono" style="font-size:10.5px;color:var(--cyan);"></span></div>
+            <div class="kpi-k">当前上游 <span id="kpiModelMap" class="mono" style="font-size:10.5px;color:var(--cyan);"></span></div>
             <div class="kpi-v" id="kpiUpstream" style="font-size:16px;margin-top:8px;">探测中…</div>
             <div class="kpi-sub mono" id="kpiUpstreamUrl" style="word-break:break-all;">—</div>
-            <div id="kpiGatewayPills" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;"></div>
           </div>
         </div>
 
         <!-- 第一排 C 位：反代角色卡片一键热切 -->
         <div class="bento-card">
           <div class="bento-head">
-            <div class="bento-title">⚡ 反代角色即时热切 <span class="muted">（点任意卡片立即生效，免敲 /persona、无需重启 3739）</span></div>
+            <div class="bento-title">⚡ 反代角色即时热切 <span class="muted">（点任意卡片立即生效，无需重启代理）</span></div>
             <div class="row-ops">
               <select id="homePxSess" title="选择要切换的反代会话"></select>
               <button class="btn btn-sm" id="btnHomePxReset">恢复默认</button>
@@ -641,22 +640,12 @@
           <div class="persona-cards" id="homePersonaCards"></div>
         </div>
 
-        <!-- 第二排 C 位：会话级模型热切面板（直连上游 /v1/models，不依赖 ModelHub） -->
         <div class="bento-card">
           <div class="bento-head">
-            <div class="bento-title">🧠 会话级模型热切 <span class="tag mode mono" id="homeModelBadge">跟随默认路由</span> <span class="muted" id="homeModelSource"></span></div>
-            <div class="row-ops">
-              <button class="btn btn-sm" id="btnRefreshModels">↻ 同步上游模型</button>
-              <button class="btn btn-sm" id="btnHomeModelReset">恢复默认</button>
-            </div>
+            <div class="bento-title">项目入口</div>
+            <button class="btn btn-sm" id="btnEcoRefresh">刷新状态</button>
           </div>
-          <div class="model-pills" id="homeModelGroups"></div>
-          <div class="m-bar">
-            <input class="input" id="homeModelFilter" style="width:200px;" placeholder="搜索模型（如 kimi / gemini / dsh）…" />
-            <select id="homeModelSelect" class="mono" style="flex:1;min-width:220px;"></select>
-            <button class="btn btn-primary btn-sm" id="btnHomeModelApply">应用到当前会话</button>
-            <span class="muted">聊天内也可发 <code class="mono">/model list</code> 或 <code class="mono">/model &lt;id&gt;</code>（0 Token）</span>
-          </div>
+          <div id="projectLinks" style="display:flex;gap:10px;flex-wrap:wrap">正在检查本机服务…</div>
         </div>
 
         <!-- 第二排：跨端会话双开关 + 当前角色习惯层 -->
@@ -870,7 +859,7 @@
         </details>
       </section>
 
-      <!-- ==================== 4. 通用客户端接入与网关模型 ==================== -->
+      <!-- ==================== 4. 通用客户端接入与组件模型 ==================== -->
       <section class="page" id="page-routing">
         <div class="bento-card">
           <div class="bento-head">
@@ -887,9 +876,9 @@
           <div class="row-item">
             <div class="row-main">
               <div class="row-title">方式一：透明 OpenAI 反代（任意支持自定义 Base URL 的客户端）</div>
-              <div class="row-sub mono">Base URL: http://127.0.0.1:3739/v1 · 原 API Key 与模型名照旧，聊天内支持 /persona、/model、/skill 0 Token 热切</div>
+              <div class="row-sub mono"><span id="proxyUrl">读取代理地址…</span> · 原 API Key 与模型名照旧，聊天内支持 /persona、/model、/skill 0 Token 热切</div>
             </div>
-            <button class="btn btn-sm" onclick="navigator.clipboard?.writeText('http://127.0.0.1:3739/v1');toast('已复制反代地址 http://127.0.0.1:3739/v1')">复制地址</button>
+            <button class="btn btn-sm" id="copyProxy" disabled>复制地址</button>
           </div>
           <div class="row-item" style="margin-bottom:0;">
             <div class="row-main">
@@ -903,39 +892,11 @@
         <div class="bento-card">
           <div class="bento-head">
             <div class="bento-title">🧩 记忆核生态与快捷安装</div>
-            <div class="row-ops"><button class="btn btn-sm" id="btnEcoRefresh">刷新状态</button></div>
+            <div class="row-ops"><button class="btn btn-sm" id="btnEcoReload">刷新状态</button></div>
           </div>
           <div id="ecoListBox" class="muted">加载中…</div>
         </div>
 
-        <div class="bento-card">
-          <div class="bento-head">
-            <div class="bento-title">🔀 3739 伴随反代上游热切（免重启实时生效）</div>
-            <div class="row-ops">
-              <button class="btn btn-sm" id="btnSyncMH">从 ModelHub 同步模型</button>
-              <button class="btn btn-sm" id="btnSyncMagpie">从 Magpie 同步模型</button>
-            </div>
-          </div>
-          <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
-            <input class="input mono" id="upUrlInput" style="flex:1;min-width:260px;" placeholder="实时上游地址（如 https://api.deepseek.com/v1 或本地网关）…" />
-            <button class="btn btn-primary btn-sm" id="btnSaveUpstream">应用自定义地址</button>
-          </div>
-          <div id="routingGatewayPills" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center;"></div>
-        </div>
-
-        <details class="bento-card" style="cursor:pointer;">
-          <summary style="list-style:none;display:flex;align-items:center;justify-content:space-between;font-weight:700;font-size:14.5px;color:var(--text-strong);">
-            <span>⚙️ 进阶接入：本机 tobs Bot 自动发现与零侵入接管（点击展开）</span>
-            <span class="muted">高级自用工具</span>
-          </summary>
-          <div style="margin-top:14px;cursor:default;">
-            <div class="row-ops" style="margin-bottom:10px;justify-content:flex-end;">
-              <button class="btn btn-sm" id="btnRescanTobs">重新扫描</button>
-              <button class="btn btn-primary btn-sm" id="btnSyncAllTobs">一键全部同步并接管</button>
-            </div>
-            <div id="tobsListBox"></div>
-          </div>
-        </details>
       </section>
 
       <!-- ==================== 5. 下级页面：海马体试聊调试 ==================== -->
@@ -993,13 +954,9 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 
 let state = {};
 let proxyBindings = {};
-let proxyModelBindings = {};
-let upstreamModels = [];
-let upstreamModelsOnline = false;
 let upstreamCache = null;
 let immuneCache = null;
 let sleepCache = null;
-let tobsCache = null;
 let editPid = '';
 let activeChatId = '';
 
@@ -1021,7 +978,7 @@ const PAGE_META = {
   home: ['⚡ 控制首页', '高频切换一屏直达：反代角色热切、跨端采集/注入开关、习惯层与网关路由'],
   personas: ['🎭 角色与拆卡', '管理多角色独立人格、三档蒸馏粒度、永久档，并支持拖入源文件 0 Token 自动拆卡'],
   immune: ['🩺 记忆养护', '夜间自动整理、成长年轮、长期未用条目清理与原话溯源审计'],
-  routing: ['🔌 接入与网关', '1 分钟接入 Cherry Studio / ChatBox / Claude Code / Cursor，以及 3739 伴随反代上游免重启热切'],
+  routing: ['🔌 接入与组件', '查看组件状态、管理记忆器官挂载与客户端接入'],
   chat: ['💬 海马体试聊（下级调试页）', '直连模型测试当前角色的记忆注入、采集与蒸馏效果'],
 };
 
@@ -1089,7 +1046,7 @@ function switchPage(page) {
   $('pageDesc').textContent = desc;
   if (page === 'personas') renderPersonasPage();
   if (page === 'immune') renderImmuneSleepPage();
-  if (page === 'routing') { renderRoutingPage(); loadEcosystem().catch(() => {}); }
+  if (page === 'routing') loadEcosystem().catch((err) => toast(err.message, true));
   if (page === 'chat') renderChatPage();
 }
 
@@ -1098,19 +1055,15 @@ document.querySelectorAll('.nav-btn[data-page]').forEach((b) => {
 });
 
 async function loadAll() {
-  const [st, px, pm, up, im, sl] = await Promise.all([
+  const [st, px, up, im, sl] = await Promise.all([
     api('/api/state'),
     api('/api/proxy-personas').catch(() => ({ bindings: {} })),
-    api('/api/proxy/models').catch(() => ({ models: [], bindings: {}, online: false })),
-    api('/api/proxy/upstream').catch(() => null),
+    api('/api/proxy/upstream?summary=1').catch(() => null),
     api('/api/immune').catch(() => null),
     api('/api/sleep').catch(() => ({ report: null })),
   ]);
   state = st || {};
   proxyBindings = (px && px.bindings) || {};
-  proxyModelBindings = (pm && pm.bindings) || {};
-  upstreamModels = Array.isArray(pm?.models) ? pm.models : [];
-  upstreamModelsOnline = Boolean(pm?.online);
   upstreamCache = up;
   immuneCache = im;
   sleepCache = sl?.report || null;
@@ -1123,65 +1076,7 @@ async function loadAll() {
   $('defInject').setAttribute('aria-checked', String(defs.defaultInject !== false));
 
   renderHome();
-  // 异步刷一次 tobs 扫描计数
-  api('/api/tobs/scan').then((tb) => {
-    tobsCache = tb;
-    $('navTobsCnt').textContent = (tb.bots || []).length;
-    if ($('page-routing').classList.contains('active')) renderRoutingPage();
-  }).catch(() => {});
-}
-
-// ==================== 1. 首页渲染 ====================
-function renderHomeModelPanel() {
-  const sid = activeProxySession();
-  const curModel = proxyModelBindings[sid] || '';
-  $('homeModelBadge').textContent = curModel ? `${curModel}` : '跟随默认路由';
-  $('homeModelSource').textContent = upstreamModelsOnline
-    ? `已同步上游 ${upstreamModels.length} 个模型`
-    : (upstreamModels.length ? `离线兜底 ${upstreamModels.length} 个` : '上游未返回模型列表');
-
-  // 路由组（group/* 与 auto/*）快捷胶囊
-  const groups = upstreamModels.filter((m) => m.isGroup).slice(0, 14);
-  $('homeModelGroups').innerHTML = groups.length
-    ? groups.map((m) => `
-        <button class="m-pill ${m.id === curModel ? 'active' : ''}" data-hot-model="${esc(m.id)}" title="${esc(m.label || m.id)}">
-          ${m.id === curModel ? '● ' : ''}${esc(m.id)}
-        </button>`).join('')
-    : '<span class="muted">当前上游暂无 group/* 路由组，可在下方下拉选择任意模型。</span>';
-
-  $('homeModelGroups').querySelectorAll('[data-hot-model]').forEach((btn) => {
-    btn.onclick = () => setSessionModel(sid, btn.dataset.hotModel);
-  });
-
-  // 下拉过滤框
-  const kw = ($('homeModelFilter')?.value || '').trim().toLowerCase();
-  const list = kw
-    ? upstreamModels.filter((m) => m.id.toLowerCase().includes(kw) || (m.label || '').toLowerCase().includes(kw))
-    : upstreamModels;
-  const opts = [`<option value="__reset__">（跟随默认路由 / 清除会话覆写）</option>`];
-  if (curModel && !list.some((m) => m.id === curModel)) {
-    opts.push(`<option value="${esc(curModel)}">${esc(curModel)} [当前绑定]</option>`);
-  }
-  for (const m of list.slice(0, 120)) {
-    const sub = m.label && m.label !== m.id ? ` · ${m.label}` : '';
-    opts.push(`<option value="${esc(m.id)}">${esc(m.id)}${esc(sub)}</option>`);
-  }
-  $('homeModelSelect').innerHTML = opts.join('');
-  $('homeModelSelect').value = curModel || '__reset__';
-}
-
-async function setSessionModel(sessionId, model) {
-  try {
-    const r = await api('/api/proxy/models', {
-      method: 'POST',
-      body: JSON.stringify({ sessionId, model: model === '__reset__' ? '' : model }),
-    });
-    proxyModelBindings = r.bindings || {};
-    renderHome();
-    toast(r.model ? `会话(${sessionId}) 已热切模型 → ${r.model}` : `已恢复会话(${sessionId}) 默认模型路由`);
-  } catch (e) {
-    toast(e.message, true);
-  }
+  await loadEcosystem();
 }
 
 function renderHome() {
@@ -1189,17 +1084,16 @@ function renderHome() {
   const sSel = $('homePxSess');
   const prev = sSel.value || 'proxy-default';
   const extSids = (Array.isArray(state.externalSessions) ? state.externalSessions : []).slice(0, 12).map((s) => s.id || s.sessionId).filter(Boolean);
-  const sids = Array.from(new Set(['proxy-default', ...Object.keys(proxyBindings), ...Object.keys(proxyModelBindings), ...extSids]));
+  const sids = Array.from(new Set(['proxy-default', ...Object.keys(proxyBindings), ...extSids]));
   sSel.style.maxWidth = '460px';
   sSel.innerHTML = sids.map((s) => `<option value="${esc(s)}">${esc(formatSessionName(s))}</option>`).join('');
   sSel.value = sids.includes(prev) ? prev : 'proxy-default';
 
   const curSid = activeProxySession();
   const curPid = activeProxyPersona();
-  const curModel = proxyModelBindings[curSid] || '';
   const curObj = personas().find((p) => p.id === curPid);
   $('kpiActivePersona').textContent = curObj ? `${curObj.name}` : curPid;
-  $('kpiActiveSession').textContent = `${formatSessionName(curSid)} · 模型：${curModel || '默认路由'}`;
+  $('kpiActiveSession').textContent = formatSessionName(curSid);
 
   if (immuneCache?.summary) {
     const s = immuneCache.summary;
@@ -1217,23 +1111,15 @@ function renderHome() {
   $('kpiUpstream').textContent = upLabel;
   $('kpiUpstreamUrl').textContent = up;
   $('kpiModelMap').textContent = mapEntries.length ? `(${mapEntries.map(([k, v]) => `${k}→${v}`).join(', ')})` : '';
-  const pxRunning = upstreamCache?.proxy?.ok !== false;
-  $('navProxyStatus').textContent = pxRunning ? `3739 在线 → ${upLabel}` : '3739 反代未运行';
-
-  // 动态渲染后端真实探测到的网关（在线绿点 / 离线灰点，一键切换）
-  const gws = upstreamCache?.gateways || {};
-  const gwHtml = Object.entries(gws).map(([key, info]) => {
-    const active = preset === key || (info?.url && info.url === up);
-    const dotColor = info?.online ? 'var(--emerald)' : '#64748b';
-    return `<button class="btn btn-sm ${active ? 'btn-primary' : ''}" data-gw-switch="${esc(key)}" title="${esc(info?.url || '')} (${info?.online ? '在线' : '离线'})"><span style="width:7px;height:7px;border-radius:50%;background:${dotColor};display:inline-block;"></span>${esc(key)}${info?.online ? '' : ' (离线)'}</button>`;
-  }).join('');
-  $('kpiGatewayPills').innerHTML = gwHtml || '<span class="muted">未探测到预设网关</span>';
-  $('kpiGatewayPills').querySelectorAll('[data-gw-switch]').forEach((b) => {
-    b.onclick = () => {
-      const k = b.dataset.gwSwitch;
-      setUpstream({ preset: k, upstream: gws[k]?.url });
-    };
-  });
+  const proxy = upstreamCache?.proxy;
+  const ready = proxy?.ok && ['running', 'reused'].includes(proxy.status);
+  $('navProxyStatus').textContent = ready ? `代理 ${proxy.port} → ${upLabel}` : '代理未就绪';
+  $('proxyUrl').textContent = ready ? proxy.url : '代理未就绪';
+  $('copyProxy').disabled = !ready;
+  $('copyProxy').onclick = async () => {
+    await navigator.clipboard.writeText(proxy.url);
+    toast('已复制代理地址');
+  };
 
   // 角色大卡片网格（一点即热切！）
   $('homePersonaCards').innerHTML = personas().map((p) => {
@@ -1261,13 +1147,10 @@ function renderHome() {
         const r = await api('/api/proxy-personas', { method: 'POST', body: JSON.stringify({ sessionId: sid, personaId: pid }) });
         proxyBindings = r.bindings || {};
         renderHome();
-        toast(`3739 反代(${sid}) 已实时切换为「${pid}」，下轮立即生效`);
+        toast(`反代(${sid}) 已实时切换为「${pid}」，下轮立即生效`);
       } catch (e) { toast(e.message, true); }
     };
   });
-
-  // 渲染会话级模型面板
-  renderHomeModelPanel();
 
   // 跨端会话采集/注入/模型总控（统一格式：客户端名-工作区名-会话名-会话ID）
   const extList = Array.isArray(state.externalSessions) ? state.externalSessions : [];
@@ -1286,32 +1169,20 @@ function renderHome() {
       inject: s.inject !== false,
     })),
   ];
-  const quickModelOpts = upstreamModels.slice(0, 40);
   $('homeSessionSwitches').innerHTML = allRows.length
     ? allRows.map((s) => {
-        const boundM = proxyModelBindings[s.id] || '';
-        const mOpts = [
-          `<option value="__reset__">模型：默认</option>`,
-          ...(boundM && !quickModelOpts.some((m) => m.id === boundM) ? [`<option value="${esc(boundM)}" selected>${esc(boundM)}</option>`] : []),
-          ...quickModelOpts.map((m) => `<option value="${esc(m.id)}" ${m.id === boundM ? 'selected' : ''}>${esc(m.id)}</option>`),
-        ].join('');
         return `
         <div class="row-item">
           <div class="row-main">
             <div class="row-title mono" style="font-size:12.5px;">${esc(s.displayName)}</div>
           </div>
           <div class="row-ops">
-            <select class="sess-model-sel" data-sess-model="${esc(s.id)}" title="为该会话单独指定 3739 模型">${mOpts}</select>
             <button class="sw collect btn-sm" data-sw-c="${esc(s.id)}" aria-checked="${s.collect}"><span class="dot"></span>采集</button>
             <button class="sw inject btn-sm" data-sw-i="${esc(s.id)}" aria-checked="${s.inject}"><span class="dot"></span>注入</button>
           </div>
         </div>`;
       }).join('')
     : '<div class="muted">暂无活跃会话，点右上角「同步跨端会话」扫描 DSH/外部记录。</div>';
-
-  $('homeSessionSwitches').querySelectorAll('[data-sess-model]').forEach((sel) => {
-    sel.onchange = () => setSessionModel(sel.dataset.sessModel, sel.value);
-  });
 
   $('homeSessionSwitches').querySelectorAll('[data-sw-c]').forEach((b) => {
     b.onclick = async () => {
@@ -1359,19 +1230,6 @@ async function loadHomeHabits(pid) {
 }
 
 $('homePxSess').onchange = () => renderHome();
-$('homeModelFilter').oninput = () => renderHomeModelPanel();
-$('btnHomeModelApply').onclick = () => setSessionModel(activeProxySession(), $('homeModelSelect').value);
-$('btnHomeModelReset').onclick = () => setSessionModel(activeProxySession(), '__reset__');
-$('btnRefreshModels').onclick = async () => {
-  try {
-    const pm = await api('/api/proxy/models');
-    proxyModelBindings = pm.bindings || {};
-    upstreamModels = Array.isArray(pm.models) ? pm.models : [];
-    upstreamModelsOnline = Boolean(pm.online);
-    renderHome();
-    toast(upstreamModelsOnline ? `已同步上游 ${upstreamModels.length} 个模型` : '上游暂未响应，已保留兜底列表');
-  } catch (e) { toast(e.message, true); }
-};
 $('btnHomePxReset').onclick = async () => {
   const sid = activeProxySession();
   const r = await api('/api/proxy-personas', { method: 'POST', body: JSON.stringify({ sessionId: sid, personaId: '' }) });
@@ -1870,77 +1728,6 @@ $('btnGenBioRing').onclick = async () => {
 };
 $('sleepPersonaSel').onchange = () => renderImmuneSleepPage(false);
 
-// ==================== 4. tobs 与网关页 ====================
-async function renderRoutingPage() {
-  const up = upstreamCache?.upstream || upstreamCache?.proxy?.upstream || '';
-  const preset = upstreamCache?.preset || upstreamCache?.proxy?.preset || '';
-  $('upUrlInput').value = up;
-  const gws = upstreamCache?.gateways || {};
-  const mMap = upstreamCache?.modelMap || {};
-  const mapStr = Object.entries(mMap).map(([k, v]) => `${k} → ${v}`).join('，');
-  $('routingGatewayPills').innerHTML =
-    Object.entries(gws).map(([key, info]) => {
-      const active = preset === key || (info?.url && info.url === up);
-      const dotColor = info?.online ? 'var(--emerald)' : '#64748b';
-      return `<button class="btn btn-sm ${active ? 'btn-primary' : ''}" data-rt-gw="${esc(key)}"><span style="width:7px;height:7px;border-radius:50%;background:${dotColor};display:inline-block;"></span>${esc(key)} (${esc(info?.url || '')}) · ${info?.online ? '在线' : '离线'}</button>`;
-    }).join('') + (mapStr ? `<span class="muted mono" style="margin-left:auto;">模型映射：${esc(mapStr)}</span>` : '');
-  $('routingGatewayPills').querySelectorAll('[data-rt-gw]').forEach((b) => {
-    b.onclick = () => {
-      const k = b.dataset.rtGw;
-      setUpstream({ preset: k, upstream: gws[k]?.url });
-    };
-  });
-  if (!tobsCache) tobsCache = await api('/api/tobs/scan').catch(() => ({ bots: [] }));
-  const bots = tobsCache?.bots || [];
-  $('navTobsCnt').textContent = bots.length;
-  $('tobsListBox').innerHTML = bots.length
-    ? bots.map((b) => {
-        const plat = b.platform || 'DSH · tobs';
-        const label = b.displayName || b.name || b.slug;
-        const isTk = Boolean(b.takeover?.enabled ?? b.takenOver);
-        return `
-        <div class="row-item">
-          <div class="row-main">
-            <div class="row-title"><span class="tag">${esc(plat)}</span> ${esc(label)} <span class="tag ${isTk ? 'live' : ''}">${isTk ? '已接管' : '未接管'}</span></div>
-            <div class="row-sub mono">唯一 ID：${esc(b.slug)}${b.personaId ? ` · 角色：${esc(b.personaId)}` : ''}</div>
-          </div>
-          <div class="row-ops">
-            <button class="btn btn-sm" data-tobs-sync="${esc(b.slug)}">同步卡</button>
-            <button class="btn ${isTk ? 'btn-danger' : 'btn-primary'} btn-sm" data-tobs-tk="${esc(b.slug)}" data-tk-next="${!isTk}">${isTk ? '关闭接管' : '开启接管'}</button>
-          </div>
-        </div>`;
-      }).join('')
-    : '<div class="muted">未扫描到本机 tobs Bot。</div>';
-
-  $('tobsListBox').querySelectorAll('[data-tobs-sync]').forEach((b) => {
-    b.onclick = async () => {
-      await api('/api/tobs/sync', { method: 'POST', body: JSON.stringify({ slug: b.dataset.tobsSync, takeover: false }) });
-      tobsCache = await api('/api/tobs/scan');
-      renderRoutingPage();
-      toast('同步完成');
-    };
-  });
-  $('tobsListBox').querySelectorAll('[data-tobs-tk]').forEach((b) => {
-    b.onclick = async () => {
-      const enable = b.dataset.tkNext === 'true';
-      await api('/api/tobs/takeover', { method: 'POST', body: JSON.stringify({ slug: b.dataset.tobsTk, enable }) });
-      tobsCache = await api('/api/tobs/scan');
-      renderRoutingPage();
-      toast(enable ? '已开启 ModelHub 接管' : '已关闭接管');
-    };
-  });
-}
-
-async function setUpstream(payload) {
-  try {
-    const body = typeof payload === 'string' ? { upstream: payload } : payload;
-    await api('/api/proxy/upstream', { method: 'POST', body: JSON.stringify(body) });
-    await loadAll();
-    renderRoutingPage();
-    toast(`3739 上游已热切至 ${upstreamCache?.upstream || body.upstream || body.preset}`);
-  } catch (e) { toast(e.message, true); }
-}
-$('btnSaveUpstream').onclick = () => setUpstream($('upUrlInput').value.trim());
 // ==================== 生态与快捷安装 ====================
 let ecoCache = null;
 async function loadEcosystem() {
@@ -1952,6 +1739,15 @@ function renderEcosystem() {
   const obBox = $('ecoOnboardingBox');
   if (!box || !ecoCache) return;
 
+  const links = (ecoCache.components || []).filter((c) => c.id !== 'memory-core' && c.status?.ports?.length);
+  $('projectLinks').innerHTML = links.map((c) => {
+    const port = c.status.ports[0];
+    const label = c.id === 'magpie' ? 'Magpie 模型目录' : c.name;
+    const text = esc(label) + ' · ' + port.port;
+    return port.listening
+      ? `<a class="btn btn-sm" target="_blank" rel="noopener noreferrer" href="http://127.0.0.1:${port.port}/${c.id === 'magpie' ? 'v1/models' : ''}">${text} ↗</a>`
+      : `<span class="pill">${text} · 离线</span>`;
+  }).join('');
   if (obBox && ecoCache.onboarding) {
     const steps = ecoCache.onboarding.steps || [];
     obBox.className = '';
@@ -1967,15 +1763,15 @@ function renderEcosystem() {
     const present = Boolean(st.present);
     const ports = (st.ports || []).map((p) => `${p.port} ${p.listening ? '🟢在线' : '⚪离线'}`).join(' · ') || '内置挂载/无端口';
     const badges = [
-      present ? '<span class="pill" style="background:rgba(16,185,129,.15);color:#10b981;">已安装</span>' : '<span class="pill">未安装</span>',
+      c.repoState === 'external' ? '<span class="pill">桌面应用</span>' : present ? '<span class="pill" style="background:rgba(16,185,129,.15);color:#10b981;">已安装</span>' : '<span class="pill">未安装</span>',
       c.organMountable ? (c.mounted ? '<span class="pill" style="background:rgba(59,130,246,.15);color:#3b82f6;">已挂载 organs.json</span>' : '<span class="pill">未挂载</span>') : '',
     ].filter(Boolean).join(' ');
-    const repo = c.repo ? `<a href="${esc(c.repo)}" target="_blank" rel="noreferrer">${esc(c.repo)}</a>` : '<span class="muted">待建仓（接口已预留）</span>';
+    const repo = c.repo ? `<a href="${esc(c.repo)}" target="_blank" rel="noreferrer">${esc(c.repo)}</a>` : '本地组件';
     const ops = [];
     if (c.repoState === 'published' && c.id !== 'memory-core') {
       if (!present) {
         ops.push(`<button class="btn btn-primary btn-sm" data-eco-run="${esc(c.id)}" data-act="install">${c.organMountable ? '一键安装并挂载' : '一键安装'}</button>`);
-      } else {
+      } else if (!c.bundled) {
         ops.push(`<button class="btn btn-sm" data-eco-run="${esc(c.id)}" data-act="update">拉取更新</button>`);
       }
       if (c.organMountable && present) {
@@ -1985,7 +1781,7 @@ function renderEcosystem() {
         ops.push(`<button class="btn btn-sm" data-copy-cmd="${esc(c.startCmd)}">复制启动命令</button>`);
       }
     }
-    if (c.repoState === 'published') {
+    if (c.repoState === 'published' && !c.bundled) {
       ops.push(`<button class="btn btn-sm" data-eco="${esc(c.id)}" data-act="${present ? 'update' : 'install'}">复制命令</button>`);
     }
     return `<div class="row-item"><div class="row-main"><div class="row-title">${esc(c.name)} <span class="muted">${esc(c.role)}</span> ${badges}</div><div class="row-sub"><strong>何时需要：</strong>${esc(c.whenNeeded || c.note || '')}</div><div class="row-sub mono">目录：${esc(st.dir || '未安装')} · 端口：${ports} · GitHub：${repo}</div></div><div class="row-ops">${ops.join('')}</div></div>`;
@@ -2036,16 +1832,7 @@ function renderEcosystem() {
 $('btnEcoRefresh').onclick = () => loadEcosystem().then(() => toast('生态状态已刷新')).catch((e) => toast(e.message, true));
 if ($('btnEcoRefreshTop')) $('btnEcoRefreshTop').onclick = () => loadEcosystem().then(() => toast('部署引导状态已刷新')).catch((e) => toast(e.message, true));
 
-$('btnSyncMH').onclick = () => api('/api/providers/sync-modelhub', { method: 'POST', body: '{}' }).then(() => loadAll()).then(() => toast('已同步 ModelHub 模型')).catch((e) => toast(e.message, true));
-$('btnSyncMagpie').onclick = () => api('/api/providers/sync-magpie', { method: 'POST', body: '{}' }).then(() => loadAll()).then(() => toast('已同步 Magpie 模型')).catch((e) => toast(e.message, true));
-$('btnRescanTobs').onclick = async () => { tobsCache = await api('/api/tobs/scan'); renderRoutingPage(); toast('重新扫描完成'); };
-$('btnSyncAllTobs').onclick = async () => {
-  const r = await api('/api/tobs/sync', { method: 'POST', body: JSON.stringify({ all: true, takeover: true }) });
-  tobsCache = await api('/api/tobs/scan');
-  await loadAll();
-  renderRoutingPage();
-  toast(`已同步 ${r.synced ?? 0} 个，接管 ${r.takenOver ?? 0} 个`);
-};
+$('btnEcoReload').onclick = $('btnEcoRefresh').onclick;
 
 // ==================== 5. 下级页：海马体试聊 ====================
 async function renderChatPage() {

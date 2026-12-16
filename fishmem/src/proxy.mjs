@@ -30,6 +30,8 @@
 
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { join, resolve as resolvePath } from 'node:path';
 
 import { buildMemoryExtractionPrompt, normalizeDistillMode, parseMemoryExtraction, validateCandidates } from '../plugin/lib/extract.js';
@@ -725,32 +727,31 @@ export function createMemoryProxy(opts = {}) {
     const headers = forwardHeaders(req.headers);
     headers['x-memorycore-hop'] = String((Number.isFinite(hop) ? hop : 0) + 1);
 
-    let upstreamRes;
+    // Responses may stream for many minutes. Limit time to headers, then relay with backpressure.
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    const timer = setTimeout(abort, pathname.startsWith('/v1/responses') ? 120_000 : 10_000);
+    res.once('close', abort);
     try {
-      upstreamRes = await fetchFn(target, {
+      const upstreamRes = await fetchFn(target, {
         method: req.method,
         headers,
-        body: ['GET', 'HEAD'].includes(String(req.method || 'GET').toUpperCase()) || !reqBody?.length
-          ? undefined
-          : reqBody,
-        signal: typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(10_000) : undefined,
+        body: reqBody?.length ? reqBody : undefined,
+        signal: controller.signal,
       });
-    } catch (e) {
-      sendJson(res, 502, {
-        ok: false,
-        error: `上游没通，检查 --upstream 指得对不对（${currentUpstream}）`,
-        detail: String(e?.message ?? e),
-      });
-      return;
+      clearTimeout(timer);
+      if (res.destroyed) return;
+      res.writeHead(upstreamRes.status, responseHeaders(upstreamRes.headers));
+      if (!upstreamRes.body) return res.end();
+      await pipeline(Readable.fromWeb(upstreamRes.body), res);
+    } catch (err) {
+      if (res.destroyed) return;
+      if (res.headersSent) return res.destroy();
+      sendJson(res, 502, { ok: false, error: '上游请求失败', detail: String(err?.message ?? err) });
+    } finally {
+      clearTimeout(timer);
+      res.off('close', abort);
     }
-
-    const buf = Buffer.from(await upstreamRes.arrayBuffer());
-    if (res.writableEnded) return;
-    res.writeHead(upstreamRes.status, {
-      ...responseHeaders(upstreamRes.headers),
-      'content-length': buf.length,
-    });
-    res.end(buf);
   }
 
   /**
