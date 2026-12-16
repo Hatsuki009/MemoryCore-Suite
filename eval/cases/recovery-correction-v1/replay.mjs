@@ -186,14 +186,16 @@ function extractDefaultAssemblePorts(oldCode, suiteCode) {
   const read = (p) => (existsSync(p) ? readFileSync(p, 'utf8') : '');
   const find = (text) => [...text.matchAll(/http:\/\/127\.0\.0\.1:(\d+)\/api\/v1\/organ\/assemble_request/g)]
     .map((m) => Number(m[1]));
+  const suiteBin = read(join(suiteCode, 'context-governor/bin/context-governor.mjs'));
+  const suiteClient = find(read(join(suiteCode, 'context-governor/src/assemble-client.mjs')));
   return {
     old: {
       bin: find(read(join(oldCode, 'context-governor/bin/context-governor.mjs'))),
       client: find(read(join(oldCode, 'context-governor/src/assemble-client.mjs'))),
     },
     suite: {
-      bin: find(read(join(suiteCode, 'context-governor/bin/context-governor.mjs'))),
-      client: find(read(join(suiteCode, 'context-governor/src/assemble-client.mjs'))),
+      bin: suiteBin.includes('|| DEFAULT_ASSEMBLE_URL') ? suiteClient : find(suiteBin),
+      client: suiteClient,
     },
   };
 }
@@ -376,6 +378,16 @@ async function buildPlan(opts, rawPorts) {
     resolve(SUITE_REPO, '../memory-core/memory'),
   ].filter((p) => existsSync(p));
   const allowedDataRoot = opts.allowedDataRoot ? resolve(opts.allowedDataRoot) : null;
+  if (opts.mode === 'full') {
+    const manifest = join(dirname(oldCode), 'prepared.json');
+    const prepared = existsSync(manifest) && JSON.parse(readFileSync(manifest, 'utf8'));
+    if (!allowedDataRoot || !prepared?.ok || prepared.old?.commit !== opts.oldCommit
+      || prepared.old.patchSha256 !== DEFAULT_VERSIONS.old.patchSha256
+      || prepared.suite?.candidateCommit !== opts.suiteCommit
+      || resolve(prepared.old.codePath) !== oldCode || resolve(prepared.suite.codePath) !== suiteCode) {
+      throw new ReplayRefusal('PREPARED_BASELINE_MISMATCH', '完整回放需要独立数据根目录和匹配的版本清单');
+    }
+  }
   const dirs = assertDataDirs({
     oldDir: oldDataDir,
     suiteDir: suiteDataDir,

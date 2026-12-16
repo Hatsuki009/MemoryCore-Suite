@@ -138,6 +138,9 @@ const oldBinText = readFileSync(oldGovernorBin, 'utf8');
 const oldClientText = readFileSync(oldGovernorClient, 'utf8');
 const suiteBinText = readFileSync(suiteGovernorBin, 'utf8');
 const suiteClientText = readFileSync(suiteGovernorClient, 'utf8');
+const previous = suiteCommit === VERSIONS.suite.previousCommit;
+const expectedPort = previous ? 3739 : VERSIONS.suite.expectedDefaultAssemblePort;
+const expectedUrl = 'http://127.0.0.1:' + expectedPort + '/api/v1/organ/assemble_request';
 const checks = {
   oldMemoryCoreEntry: existsSync(join(oldDir, VERSIONS.old.memoryCoreSubdir, 'bin/mem-ui.mjs')),
   oldGovernorEntry: existsSync(oldGovernorBin),
@@ -146,9 +149,9 @@ const checks = {
   oldDefaultAssemblePort3737:
     oldBinText.includes('http://127.0.0.1:3737/api/v1/organ/assemble_request')
     && oldClientText.includes("DEFAULT_ASSEMBLE_URL = 'http://127.0.0.1:3737/api/v1/organ/assemble_request'"),
-  suiteDefaultAssemblePort3739:
-    suiteBinText.includes('http://127.0.0.1:3739/api/v1/organ/assemble_request')
-    && suiteClientText.includes("DEFAULT_ASSEMBLE_URL = 'http://127.0.0.1:3739/api/v1/organ/assemble_request'"),
+  suiteDefaultAssembleUrl:
+    suiteClientText.includes("DEFAULT_ASSEMBLE_URL = '" + expectedUrl + "'")
+    && (previous ? suiteBinText.includes(expectedUrl) : suiteBinText.includes('|| DEFAULT_ASSEMBLE_URL')),
   oldSegmentit: existsSync(join(oldDir, VERSIONS.old.memoryCoreSubdir, 'node_modules/segmentit')),
   suiteSegmentit: existsSync(join(suiteDir, 'node_modules/segmentit')),
 };

@@ -9,8 +9,9 @@
     "expectedDefaultAssemblePort": 3737
   },
   "suite": {
-    "candidateCommit": "4bd6ea45e83810acb02c8e532ff4acf918dc9829",
-    "expectedDefaultAssemblePort": 3739
+    "candidateCommit": "a393309531d2b9ad0ec05906cb58f2b29fa008f8",
+    "expectedDefaultAssemblePort": 3737,
+    "previousCommit": "4bd6ea45e83810acb02c8e532ff4acf918dc9829"
   },
-  "testHarnessCommitNote": "本目录独立测试提交 SHA 记录在交接文档 C/回执.md，并可用 git log -- eval/cases/recovery-correction-v1 核对；Suite 源码候选版本仍固定为 4bd6ea4，03 重新锁定后将新提交传入 --suite-commit。"
+  "testHarnessCommitNote": "卡 03 的双跑审查记录候选与回放脚本各自的版本。"
 }

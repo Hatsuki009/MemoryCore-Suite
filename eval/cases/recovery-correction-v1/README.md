@@ -43,7 +43,7 @@ node eval\cases\recovery-correction-v1\tools\build-snapshot.mjs `
 
 ## 物化两组固定版本
 
-旧版口径为 Suite 历史树 `b3f7addde81dac8234010fc60a14ba2484b30eb4` 加卡 02 的 `旧版治理增量.patch`（SHA-256 `d36c3589f1f30431c652923960c18f4bcb91791bc58e4e223ab8b5b83be802b4`）。Suite 候选固定为 `4bd6ea45e83810acb02c8e532ff4acf918dc9829`。物化只写显式空目录，并用 `git archive`、`git apply` 和最小 `npm ci --ignore-scripts --omit=dev` 复现运行依赖。
+旧版口径为 Suite 历史树 `b3f7addde81dac8234010fc60a14ba2484b30eb4` 加卡 02 的 `旧版治理增量.patch`（SHA-256 `d36c3589f1f30431c652923960c18f4bcb91791bc58e4e223ab8b5b83be802b4`）。卡 03 候选固定为 `a393309531d2b9ad0ec05906cb58f2b29fa008f8`。物化只写显式空目录，并用 `git archive`、`git apply` 和最小 `npm ci --ignore-scripts --omit=dev` 复现运行依赖。
 
 ```powershell
 node eval\cases\recovery-correction-v1\prepare-versions.mjs `
@@ -84,7 +84,7 @@ node eval\cases\recovery-correction-v1\replay.mjs --mode smoke `
 - Studio、透明反代、旧版/Suite `context-governor` 和模拟模型上游各用独立端口。
 - 模型上游只允许本次模拟端口；所有模拟回答带 `[模拟回答·非真实推理]`，本轮真实模型调用预算为 0。
 - 两个 `context-governor` 均以 CLI 参数和环境变量显式指定本组的 `assembleUrl`、`organUrl`、`upstream` 与独立 `state-dir`，并通过 `/health`、`/stats` 和请求 trace 核对。
-- 默认差异只做静态取证：旧版源码 `3737`（补丁后），Suite 候选版两处仍为 `3739`。两者都是生产保留端口，因此 `runtimeDefaultProbe` 明确为 `skipped`，脚本绝不请求默认服务表。
+- 默认差异只做静态取证：旧版源码 `3737`（补丁后），卡 03 候选统一引用 `3737`。如需复现卡 C 的旧差异，准备与回放时均传入 `--suite-commit 4bd6ea45e83810acb02c8e532ff4acf918dc9829`（旧默认值为 3739）。两者都是生产保留端口，因此 `runtimeDefaultProbe` 明确为 `skipped`，脚本绝不请求默认服务表。
 - 每个 Core 路径请求校验 `x-memorycore-injected: 1` 与模拟上游实际收到的消息；每个 CG 路径请求校验 `x-cg-assemble: ok`、非空 `x-cg-trace-id`、`x-cg-breakpoint-index`、`/stats` 增量及 trace 只归属本组 Studio（本组 200、另一组 404）。
 
 ### 输出结构
