@@ -1,0 +1,33 @@
+{
+  "name": "dsh-memorycore",
+  "version": "0.1.0",
+  "description": "壳（plugin/）的元数据，不是独立包：真正的包是仓库根的 package.json。这里放三样——type=module（让本目录下的 lib/index.js 按 ESM 解析）、version（插件运行时读它显示版本号），以及 dsh.client + exports[\"./client\"]（宿主扫描客户端入口时读的是**这一份** manifest，不是根那份，见 _note）。不声明 dsh.bundle：bundle 属于打包视图，声明在根 package.json，patch 指向 ./plugin/cordis.patch.yml。",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./client.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "_note": {
+    "为什么 dsh.client 必须写在这里": "dsh-client-modules 的 ClientModuleRegistry.resolveMeta() 先做 locatePkgJson()：把 loader 行的模块（`dsh-memorycore` → plugin/lib/index.js）解析出来，再向上找**最近的、name 等于包名**的 package.json —— 落到的就是这个文件。随后它只读这一份的 pkg.dsh.client 与 pkg.exports[\"./client\"] 来决定“这个包有没有客户端半边、入口在哪”。所以客户端声明必须在**这一份**里；根 package.json 的 dsh.client 是打包/文档视图，宿主不读。",
+    "为什么不能删掉 name": "归属认定靠 name === 包名。删掉 name 会一路向上落回根 package.json（也能work，但依赖“跳过无名 manifest”这个实现细节）；保留 name 后两份都声明，宿主哪天改成“只看根”也不会漏。",
+    "20261201 排查结论": "此前本文件没有 dsh.client、也没有 exports[\"./client\"]。宿主扫到这里 → decl undefined → dsh-memorycore 被判为“不是 client row”**静默丢弃**（不报错、不打日志）。证据：/plugins/events 的 __DSH_BOOT__ 共 98 条 entry 里没有 dsh-memorycore，而 dsh-fish-memory 在。结果就是会话窗口那两个开关的 client.js 从来没被浏览器加载过。"
+  },
+  "dsh": {
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-renderer",
+        "@deepseek-ai/dsh-client-locale"
+      ],
+      "external": [
+        "react"
+      ]
+    }
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

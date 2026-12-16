@@ -1,0 +1,60 @@
+{
+  "name": "modelhub",
+  "version": "0.3.2",
+  "description": "Zero-dependency local OpenAI & Anthropic-compatible LLM API gateway with AES-256-GCM/DPAPI encrypted vault, local login lock, on-device prompt privacy masking, alias failover, and Client/Workspace/Session model bindings.",
+  "license": "MIT",
+  "type": "module",
+  "main": "src/server.mjs",
+  "bin": {
+    "modelhub": "bin/modelhub.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Hatsuki009/ModelHub.git"
+  },
+  "homepage": "https://github.com/Hatsuki009/ModelHub#readme",
+  "bugs": {
+    "url": "https://github.com/Hatsuki009/ModelHub/issues"
+  },
+  "keywords": [
+    "llm",
+    "ai-gateway",
+    "llm-gateway",
+    "api-gateway",
+    "openai-api",
+    "openai-compatible",
+    "llm-proxy",
+    "llm-router",
+    "openai-proxy",
+    "api-key-manager",
+    "self-hosted",
+    "local-first",
+    "deepseek",
+    "deepseek-api",
+    "ollama",
+    "cursor",
+    "claude-code",
+    "anthropic-api",
+    "privacy-masking",
+    "codex",
+    "nodejs",
+    "zero-dependency"
+  ],
+  "files": [
+    "bin/",
+    "src/",
+    "ui/",
+    "scripts/",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "start": "node bin/modelhub.mjs",
+    "restart:safe": "node scripts/safe-restart.mjs",
+    "test": "node --test test/"
+  }
+}

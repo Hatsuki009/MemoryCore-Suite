@@ -1,0 +1,156 @@
+[
+  {
+    "project": "fishmem",
+    "head": "9371e43ec49df38aba974185fd2f4ea6ab03a144",
+    "branch": "dev",
+    "files": 237,
+    "localChanges": [
+      " M bin/mem-mcp.mjs",
+      " M src/ecosystem.mjs",
+      " M src/studio.mjs",
+      " M ui/index.html",
+      "?? SUMMARY-20261211-ASSEMBLE-REQUEST-E2E.md",
+      "?? SUMMARY-20261211-P6-CONFIDENCE.md",
+      "?? docs/P9-习惯层-交工报告.md",
+      "?? docs/P9-习惯层施工单.md",
+      "?? docs/习惯层-总结报告.md",
+      "?? docs/习惯层-要不要加.md",
+      "?? test/ecosystem-onboarding.test.mjs",
+      "?? tools/_accept-20261211.mjs",
+      "?? tools/_accept-conf-gate.mjs",
+      "?? tools/_audit-low.mjs",
+      "?? tools/_audit-rules.mjs",
+      "?? tools/_audit-rules2.mjs",
+      "?? tools/_audit-sweep.mjs",
+      "?? tools/_audit-tokens.mjs",
+      "?? tools/_audit-verify.mjs",
+      "?? tools/_probe-recall-audit.mjs",
+      "?? tools/_probe-search.mjs",
+      "?? tools/_tmp-negdiag.mjs",
+      "?? tools/_tmp_verify.mjs",
+      "?? tools/probe-short-query.mjs",
+      "?? tools/probe-zero.mjs"
+    ],
+    "skipped": [
+      "SUMMARY-20261211-ASSEMBLE-REQUEST-E2E.md",
+      "SUMMARY-20261211-P6-CONFIDENCE.md",
+      "docs/P9-习惯层-交工报告.md",
+      "docs/P9-习惯层施工单.md",
+      "docs/习惯层-总结报告.md",
+      "docs/习惯层-要不要加.md",
+      "tools/_accept-20261211.mjs",
+      "tools/_accept-conf-gate.mjs",
+      "tools/_audit-low.mjs",
+      "tools/_audit-rules.mjs",
+      "tools/_audit-rules2.mjs",
+      "tools/_audit-sweep.mjs",
+      "tools/_audit-tokens.mjs",
+      "tools/_audit-verify.mjs",
+      "tools/_probe-recall-audit.mjs",
+      "tools/_probe-search.mjs",
+      "tools/_tmp-negdiag.mjs",
+      "tools/_tmp_verify.mjs",
+      "tools/probe-short-query.mjs",
+      "tools/probe-zero.mjs",
+      "AUDIT-20261211-CONFIDENCE.md",
+      "VERIFY-20261211-CONFIDENCE.md",
+      "tools/_ab-scope.mjs",
+      "tools/_tune-threats.mjs",
+      "tools/baseline-guide.mjs",
+      "tools/baseline-realqueries.mjs",
+      "tools/build-annotation-set.mjs",
+      "tools/build-noun-network.mjs",
+      "tools/build-noun-network2.mjs",
+      "tools/build-topics.mjs",
+      "tools/calibrate.mjs",
+      "tools/calibration-result.json",
+      "tools/derive-baseline.mjs",
+      "tools/expand-baseline.mjs",
+      "tools/fix-alpha-ids.mjs",
+      "tools/make-annotation-doc.mjs",
+      "tools/make-regression-nesting.mjs",
+      "tools/measure-coverage.mjs",
+      "tools/measure-doublecount.mjs",
+      "tools/measure-expanded.mjs",
+      "tools/measure-strong.mjs",
+      "tools/probe-badids.mjs",
+      "tools/replay-log.mjs",
+      "tools/satcmp.mjs",
+      "tools/score-breakdown.mjs",
+      "tools/seed-exemplars.mjs",
+      "tools/sync-from-source.mjs",
+      "tools/token-contrib.mjs",
+      "tools/tune-nouns.mjs"
+    ]
+  },
+  {
+    "project": "modelhub",
+    "head": "b10a3755358c5a69dbe5ca314be102d095e64b74",
+    "branch": "main",
+    "files": 44,
+    "localChanges": [],
+    "skipped": []
+  },
+  {
+    "project": "context-governor",
+    "head": "dc6fcf161b3b328055c065174a6143cfda4bb42e",
+    "branch": "main",
+    "files": 16,
+    "localChanges": [
+      " M package.json"
+    ],
+    "skipped": []
+  },
+  {
+    "project": "strategy-router",
+    "head": "874d2807e41f0d22f01b084bd43e76e638cc0b7e",
+    "branch": "main",
+    "files": 22,
+    "localChanges": [
+      " M bin/strategy-router.mjs",
+      " M src/handoff.mjs",
+      " M src/memory-feedback.mjs",
+      " M src/router.mjs",
+      " M src/server.mjs",
+      " M src/ui.html",
+      "?? test/confirm-and-sharefacts.test.mjs"
+    ],
+    "skipped": []
+  },
+  {
+    "project": "im-gateway",
+    "head": "35316a2274c49fe3fa99f4a47d74774aac21d5c0",
+    "branch": "main",
+    "files": 21,
+    "localChanges": [
+      " M bin/im-gateway.mjs",
+      " M src/adapters/wechat-ilink.mjs",
+      " M src/console.html",
+      " M src/gateway.mjs",
+      " M src/session-controller.mjs",
+      " M test/im-gateway.test.mjs",
+      "?? src/adapters/qq-onebot.mjs"
+    ],
+    "skipped": []
+  },
+  {
+    "project": "affect-organ",
+    "head": "328a175089cca341822ee59393d4d882ddefd086",
+    "branch": "main",
+    "files": 9,
+    "localChanges": [
+      " M package.json"
+    ],
+    "skipped": []
+  },
+  {
+    "project": "corpus-organ",
+    "head": "06261fabb28f582690a4a43df97c1a706c4dfa7f",
+    "branch": "main",
+    "files": 10,
+    "localChanges": [
+      " M package.json"
+    ],
+    "skipped": []
+  }
+]

@@ -1,0 +1,110 @@
+name: Release to npm & GitHub
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Optional release tag (defaults to current package.json version)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+  id-token: write
+
+jobs:
+  verify:
+    name: Pre-release Verify (Node ${{ matrix.node }} on ${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: true
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node: [22, 24]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js ${{ matrix.node }}
+        uses: actions/setup-node@v5
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify tag matches package.json version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          TAG_VER="${GITHUB_REF_NAME#v}"
+          PKG_VER="$(node -p "require('./package.json').version")"
+          echo "Tag version: $TAG_VER | package.json version: $PKG_VER"
+          if [ "$TAG_VER" != "$PKG_VER" ]; then
+            echo "ERROR: Git tag ($GITHUB_REF_NAME) does not match package.json version ($PKG_VER)"
+            exit 1
+          fi
+
+      - name: Typecheck (checkJs gate)
+        run: npm run typecheck
+
+      - name: Plugin selftest (294 assertions)
+        run: node plugin/selftest.mjs
+
+      - name: Full unit & contract test suite
+        run: npm test
+
+      - name: Offline benchmark reproducibility check
+        run: npm run repro
+
+  publish:
+    name: Publish npm package & GitHub Release
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js 24 (npm registry + OIDC Trusted Publishing)
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          registry-url: 'https://registry.npmjs.org'
+          cache: npm
+
+      - name: Ensure npm >= 11.5.1 for OIDC Trusted Publishing
+        run: npm install -g npm@latest && npm --version
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Publish to npm (OIDC Trusted Publishing or NPM_TOKEN fallback)
+        env:
+          NPM_TOKEN_SECRET: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -n "$NPM_TOKEN_SECRET" ]; then
+            echo "Using NPM_TOKEN secret for npm publish..."
+            NODE_AUTH_TOKEN="$NPM_TOKEN_SECRET" npm publish --provenance --access public
+          else
+            echo "Using npm OIDC Trusted Publishing (no NPM_TOKEN required)..."
+            npm publish --provenance --access public
+          fi
+
+      - name: Create GitHub Release (if missing)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if [[ "$TAG" != v* ]]; then
+            TAG="v$(node -p "require('./package.json').version")"
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "GitHub Release $TAG already exists, skipping creation."
+          else
+            gh release create "$TAG" --generate-notes --title "$TAG"
+          fi

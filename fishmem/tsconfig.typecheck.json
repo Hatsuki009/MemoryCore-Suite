@@ -1,0 +1,30 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "allowJs": true,
+    "checkJs": false,
+    "noEmit": true,
+    "strict": false,
+    "strictNullChecks": false,
+    "noImplicitAny": false,
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "types": ["node"]
+  },
+  "include": [
+    "src/demo.mjs",
+    "src/init.mjs",
+    "src/organ.mjs",
+    "src/organ-http.mjs",
+    "src/organ-host.mjs",
+    "src/proxy-http.mjs",
+    "src/ecosystem.mjs",
+    "src/trace.mjs",
+    "src/time.mjs",
+    "src/lock.mjs",
+    "src/session-flags.mjs",
+    "src/write-guard.mjs"
+  ]
+}

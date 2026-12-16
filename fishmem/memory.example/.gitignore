@@ -1,0 +1,16 @@
+# 原文层与索引层不进 git（体积大、可从 nodes 重建）
+raw/
+index/
+logs/*.jsonl
+.lock/
+
+# 临时
+*.tmp
+.DS_Store
+
+# 整理中间层的中间产物：日报、执行流水、回滚材料、快照
+# 都不进 git —— 日报是每天重生成的，回滚材料里存着节点原文（等于库的副本），
+# 快照更是整库拷贝。让它们进版本库会让仓库体积随天数线性涨，而它们都能从库重建。
+review/
+snapshots/
+annotations.jsonl

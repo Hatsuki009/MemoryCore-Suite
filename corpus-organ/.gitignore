@@ -1,0 +1,11 @@
+node_modules/
+*.log
+*.bak
+.env.local
+.env
+corpus-data/
+corpus-state/
+local-state/
+coverage/
+.DS_Store
+*.tmp

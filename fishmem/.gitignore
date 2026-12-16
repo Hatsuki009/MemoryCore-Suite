@@ -1,0 +1,120 @@
+# 真实记忆不进仓库 —— 这是最重要的一条
+#
+# 为什么：memory/ 里是你自己的对话历史和记忆，
+#   包含项目路径、账号 id、踩过的坑、说过的原话。
+#   **一旦 commit 就永远在 git 历史里，删不掉。**
+# 所以整个 memory/ 目录只在本地，仓库里只有 memory.example/（空骨架）。
+#
+# 想分享"我的库长什么样"的话，用 mem onboard 重新生成一份脱敏的，
+# 或者只贴统计数字（条数/字数/基线），别贴内容。
+memory/
+memory-*/
+*.lock
+nodes/.lock
+
+# 运行态状态目录（对账日志、角色卡、role-hints 标记等）
+# 为什么拦：state/ 是这台机器"当时"的现场 —— 主机名、PID、真实会话 id、
+#   以及隐私对账的原始日志。记忆库本身不进仓库，它的运行痕迹更不该进。
+state/
+
+# 中间产物
+cif/
+*.jsonl
+*.jsonl.bak-*
+!memory.example/nodes/*.jsonl
+!memory.example/index/.gitkeep
+
+# 依赖
+node_modules/
+.pnpm-store/
+
+# 编辑器 / 系统
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 日志
+*.log
+logs/
+
+# 环境变量 / 密钥 —— 开源前最硬的一条
+# 为什么单列：.env 里放的是真 key。hosting 服务和 CI 都会去读它，
+# 一旦 commit 就永远在历史里。**三个写法都拦，因为人写法不统一。**
+.env
+.env.*
+*.env
+
+# DSH 模块重载调试转储（事件流 + 打包产物，非源码）
+.reload-work/
+
+# 巡查脚本的运行时产物（含主机名、PID、时间戳、库条数，每次跑都变）
+guard/last-check.json
+
+# 临时与备份
+*.bak
+*.bak-*
+*.bak.*
+tmp-*
+.tmp/
+.tmp-*
+/tmp/
+
+# 评测与实验产物（含真实查询，可能是隐私）
+eval-lib/
+tools/regression-nesting.json
+tools/annotation-*.json
+tools/annotations-*.json
+tools/baseline-*.json
+tools/reextract-*.json
+tools/待标注-*.md
+REVIEW-*.md
+QUESTION-*.md
+
+# 含真实查询/答案的脚本（内容是你的对话，不是通用代码）
+# baseline-live.mjs 里写着「TTS用哪个？」「我几点睡觉」这类你自己的提问和对应答案；
+# 这些不是示例，是真数据。**要开源只能换成合成的**，别直接提。
+tools/baseline-live.mjs
+tools/measure-spread.mjs
+tools/measure-mrr.mjs
+tools/resolve-annotations.mjs
+tools/pick-annotation-candidates.mjs
+tools/narrative-query.mjs
+
+# 隐私演练 / 对账 / 迁移工具 —— 里面写死了这台机器的真实会话与记录，开源前同样不提交
+#
+# ⚠ 这 6 行只挡**还没进版本库**的文件。2026-12-03 实测：其中 5 个已经被跟踪过
+#   （git ls-files 能列出来：drill-policy / drill-写通道 / audit-policy /
+#   purge-policy-violations / try-extract），.gitignore 对已跟踪文件**一律无效**。
+#   要让它们真的不进公开仓库，必须再跑一次 `git rm --cached <路径>`（只移出版本库、
+#   不删工作区文件），然后提交。这一步改的是索引，不由守卫生成 —— 只在报告里标出来。
+#   判据：`git ls-files tools/ | grep -E 'drill|audit-policy|purge-policy|try-extract'`
+#   应该输出 0 行；今天不是。
+tools/drill-policy.mjs
+tools/drill-写通道.mjs
+tools/audit-policy.mjs
+tools/purge-policy-violations.mjs
+tools/migrate-fish-memory.mjs
+tools/try-extract.mjs
+
+# 工作记录 / 交接单 —— 含大量真实项目路径与当时的判断，
+# 是"我的工作史"，不是"这个项目该怎么用"。开源只留 README + 设计文档。
+HANDOFF-*.md
+POLICY-*.md
+整理日志.md
+心情纪要.md
+
+# 写死了本机路径的工具（开源前应改成读环境变量，先别提）
+tools/build-chronicle.mjs
+tools/reextract-sessions.mjs
+tools/extract-sessions.mjs
+tools/cif-from-dsh.mjs
+
+
+
+# 备份目录（含本机路径，不进仓库）
+.backups/
+# 评测产物与数据集（不进仓库：数据集几 MB，结果是本机跑出来的，别当发布物）
+eval/datasets/
+eval/results/

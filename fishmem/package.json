@@ -1,0 +1,99 @@
+{
+  "name": "memory-core",
+  "version": "2.0.0",
+  "description": "MemoryCore (formerly memorycore-memorycore): local-first, git-friendly auditable memory core for AI companions & agents — ESSENCE/EVIDENCE dual-plane drill-down, immune audit & sleep consolidation, 78.91% LoCoMo RRF hybrid recall, session-level /persona /model /skill proxy (3739), 10-tool MCP & Bento Studio (3737).",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Hatsuki009/memory-core.git"
+  },
+  "homepage": "https://github.com/Hatsuki009/memory-core#readme",
+  "bugs": {
+    "url": "https://github.com/Hatsuki009/memory-core/issues"
+  },
+  "license": "MIT",
+  "type": "module",
+  "main": "plugin/lib/index.js",
+  "exports": {
+    ".": "./plugin/lib/index.js",
+    "./organ": "./src/organ.mjs",
+    "./client": "./plugin/client.js",
+    "./cordis.patch.yml": "./plugin/cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "memory-core": "bin/memory-core.mjs",
+    "mem": "bin/mem.mjs",
+    "mem-mcp": "bin/mem-mcp.mjs",
+    "mem-ui": "bin/mem-ui.mjs",
+    "mem-proxy": "bin/mem-proxy.mjs"
+  },
+  "engines": {
+    "node": ">=18",
+    "dsh": ">=0.2.1-rc.0"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh-plugin",
+    "memory",
+    "long-term-memory",
+    "bm25",
+    "local-first"
+  ],
+  "scripts": {
+    "test": "node --test --test-concurrency=4 test/*.test.mjs",
+    "test:watch": "node --test --watch test/",
+    "test:plugin": "node plugin/selftest.mjs",
+    "typecheck": "tsc -p tsconfig.typecheck.json",
+    "bench:multidim": "node eval/bench-multidim.mjs",
+    "repro": "node eval/repro.mjs"
+  },
+  "files": [
+    "src/*.mjs",
+    "plugin/lib",
+    "plugin/client.js",
+    "plugin/cordis.patch.yml",
+    "plugin/package.json",
+    "plugin/README.md",
+    "plugin/selftest.mjs",
+    "bin",
+    "ui",
+    "test",
+    "config.example.json",
+    "memory.example",
+    "README.md",
+    "README.en.md",
+    "CHANGELOG.md",
+    "CONTRIBUTING.md",
+    "eval/BENCHMARKS.md",
+    "eval/bench-multidim.mjs",
+    "eval/repro.mjs",
+    "eval/locomo-adapter.mjs",
+    "eval/run-persona-blind.mjs",
+    "eval/tuning-gold-20.json",
+    "examples",
+    "docs/ARCHITECTURE.md",
+    "docs/ORGAN-PROTOCOL-v1.md",
+    "docs/ORGAN-PROTOCOL-v1.en.md",
+    "docs/PROJECT-EVOLUTION.md",
+    "LICENSE"
+  ],
+  "dependencies": {
+    "segmentit": "^2.0.3"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./plugin/cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-renderer",
+        "@deepseek-ai/dsh-client-locale"
+      ]
+    }
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2"
+  }
+}

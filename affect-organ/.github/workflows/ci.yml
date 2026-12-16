@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+          - windows-latest
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          path: affect-organ-src
+      - name: Checkout memory-core dependency
+        uses: actions/checkout@v4
+        with:
+          repository: Hatsuki009/memory-core
+          ref: v1.8.2
+          path: memory-core
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install dependencies
+        run: npm install --package-lock=false
+        working-directory: affect-organ-src
+      - name: Run tests
+        run: npm test
+        working-directory: affect-organ-src

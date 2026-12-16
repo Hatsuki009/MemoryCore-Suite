@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ModelHub · 本地模型 API 网关管理台</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 顶部状态与导航栏 -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">MH</div>
+        <div>
+          <div class="brand-title">
+            ModelHub
+            <span class="badge badge-ok" id="health-badge">● 运行中</span>
+          </div>
+          <div class="brand-sub">
+            本地 OpenAI 兼容网关：
+            <code id="gateway-url" class="mono-inline">http://127.0.0.1:3738/v1</code>
+            <button class="btn-chip" id="copy-gateway-btn" type="button">复制地址</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="top-metrics">
+        <div class="mini-stat">
+          <span class="mini-label">就绪别名</span>
+          <strong id="stat-ready-aliases">-</strong>
+        </div>
+        <div class="mini-stat">
+          <span class="mini-label">今日请求</span>
+          <strong id="stat-today-req">-</strong>
+        </div>
+        <div class="mini-stat">
+          <span class="mini-label">今日 Tokens</span>
+          <strong id="stat-today-tok">-</strong>
+        </div>
+        <button class="btn btn-secondary" id="global-refresh-btn" type="button">↻ 刷新</button>
+        <button class="btn btn-secondary hidden" id="admin-lock-btn" type="button" title="立即锁定管理台，需重新输入主密码">🔒 锁定</button>
+        <button class="btn btn-danger-outline" id="safe-power-btn" type="button" title="检测无进行中的模型请求后再安全重启或退出">⏻ 重启 / 退出</button>
+      </div>
+    </header>
+
+    <!-- 标签导航 -->
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="providers" role="tab">🔌 供应商与密钥</button>
+      <button class="tab" data-tab="aliases" role="tab">🔀 逻辑别名与主备</button>
+      <button class="tab" data-tab="bindings" role="tab">🧭 会话默认模型</button>
+      <button class="tab" data-tab="ledger" role="tab">📊 用量账本</button>
+      <button class="tab" data-tab="connect" role="tab">⚡ 多端接入指南</button>
+      <button class="tab" data-tab="settings" role="tab">⚙️ 网关设置</button>
+    </nav>
+
+    <main class="content">
+      <!-- ==================== TAB 1: 供应商 ==================== -->
+      <section class="panel active" id="panel-providers">
+        <div class="panel-header">
+          <div>
+            <h2>上游供应商管理</h2>
+            <p class="muted">集中保管 DeepSeek / GLM / Gemini / Ollama 等 Base URL 与 API Key；真实密钥仅落盘在本地 <code>data/providers.json</code>，永不明文回显。</p>
+          </div>
+          <div class="panel-actions">
+            <button class="btn btn-secondary" id="import-dsh-btn" type="button">📥 从 DSH 一键导入</button>
+            <button class="btn btn-secondary" id="probe-all-btn" type="button">⚡ 一键测速全部启用项</button>
+            <button class="btn btn-primary" id="add-provider-btn" type="button">+ 新增供应商</button>
+          </div>
+        </div>
+        <div class="card-grid" id="providers-grid"></div>
+      </section>
+
+      <!-- ==================== TAB 2: 逻辑别名与主备 ==================== -->
+      <section class="panel" id="panel-aliases">
+        <div class="panel-header">
+          <div>
+            <h2>逻辑别名与主备切换</h2>
+            <p class="muted">各工具只需固定填写逻辑别名（如 <code>chat-fast</code> / <code>chat-pro</code> / <code>extract-cheap</code>），上游故障或限流时按序自动切备选路线。</p>
+          </div>
+          <div class="panel-actions">
+            <button class="btn btn-primary" id="add-alias-btn" type="button">+ 新增逻辑别名</button>
+          </div>
+        </div>
+
+        <!-- 路由模拟器 -->
+        <div class="sim-bar card">
+          <span class="sim-label">路由模拟器</span>
+          <input type="text" id="sim-model-input" class="input" placeholder="输入模型 ID，如 chat-fast 或 deepseek-official/deepseek-chat" />
+          <button class="btn btn-secondary" id="sim-run-btn" type="button">解析路由</button>
+          <div id="sim-result" class="sim-result"></div>
+        </div>
+
+        <div class="alias-list" id="aliases-list"></div>
+      </section>
+
+      <!-- ==================== TAB 2.5: 三级会话默认模型 ==================== -->
+      <section class="panel" id="panel-bindings">
+        <div class="panel-header">
+          <div>
+            <h2>客户端 → 工作区 → 会话 三级默认模型管理</h2>
+            <p class="muted">生效优先级：<strong>会话单独指定</strong> &gt; <strong>工作区默认</strong> &gt; <strong>客户端默认</strong> &gt; 沿用请求原模型。会话默认自动跟随所属工作区配置。</p>
+          </div>
+          <div class="panel-actions">
+            <label class="check-inline">
+              <input type="checkbox" id="bind-include-temp" /> 包含 Temp 目录
+            </label>
+            <button class="btn btn-secondary" id="bind-pull-dsh-btn" type="button" title="把 DSH 会话当前在用的模型只读拉入 ModelHub 绑定表">⬇️ 拉齐 DSH 当前模型</button>
+            <button class="btn btn-secondary" id="bind-discover-btn" type="button">🔄 刷新本机状态</button>
+            <button class="btn btn-primary" id="dsh-register-btn" type="button" title="把 ModelHub 的统一网关模型清单同步到 DSH 的 cordis.patch.yml（写前自动备份，绝不触碰任何会话文件）">🔌 同步模型清单到 DSH</button>
+          </div>
+        </div>
+
+        <div id="dsh-sync-bar" class="card dsh-sync-bar hidden"></div>
+        <div id="qq-bridge-bar" class="card dsh-sync-bar hidden"></div>
+
+        <div class="cascade-grid">
+          <!-- 第 1 栏：客户端 -->
+          <div class="card cascade-col">
+            <div class="cascade-col-head">
+              <div>
+                <h3>① 客户端 / Harness</h3>
+                <span class="muted small" id="bind-client-count">0 个客户端</span>
+              </div>
+              <button class="btn-chip" id="bind-add-client-btn" type="button">+ 新增</button>
+            </div>
+            <div class="cascade-list" id="bind-clients-list"></div>
+          </div>
+
+          <!-- 第 2 栏：工作区 -->
+          <div class="card cascade-col">
+            <div class="cascade-col-head">
+              <div>
+                <h3>② 工作区</h3>
+                <span class="muted small" id="bind-ws-subtitle">请先选择客户端</span>
+              </div>
+              <button class="btn-chip" id="bind-add-ws-btn" type="button">+ 新增</button>
+            </div>
+            <input type="text" class="input cascade-search" id="bind-ws-search" placeholder="筛选工作区名称或路径..." />
+            <div class="cascade-list" id="bind-workspaces-list"></div>
+          </div>
+
+          <!-- 第 3 栏：会话 -->
+          <div class="card cascade-col">
+            <div class="cascade-col-head">
+              <div>
+                <h3>③ 会话（默认继承工作区）</h3>
+                <span class="muted small" id="bind-sess-subtitle">请先选择工作区</span>
+              </div>
+              <button class="btn-chip" id="bind-add-sess-btn" type="button">+ 新增</button>
+            </div>
+            <div id="bind-ws-inherit-banner" class="inherit-banner hidden"></div>
+            <input type="text" class="input cascade-search" id="bind-sess-search" placeholder="筛选会话标题或 ID..." />
+            <div class="cascade-list" id="bind-sessions-list"></div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:14px;">
+          <div class="card-title-row">
+            <h3>客户端如何联动生效</h3>
+            <span class="badge badge-primary">实时路由 + 查询接口</span>
+          </div>
+          <p class="muted small" style="margin:6px 0 0">
+            1. <strong>网关自动生效</strong>：请求 <code>/v1/chat/completions</code> 时携带 <code>X-ModelHub-Source</code>（或 <code>mh-&lt;客户端&gt;</code> Key）、<code>X-ModelHub-Workspace</code> 与 <code>X-ModelHub-Session</code> 请求头（<code>fishmem Studio</code> 已自动透传），网关将实时按「会话 → 工作区 → 客户端」路由并在响应头返回 <code>X-ModelHub-Binding</code>。<br />
+            2. <strong>主动查询生效模型</strong>：任意脚本或 Harness 可调 <code>GET /api/bindings/resolve?client=dsh&amp;workspace=...&amp;session=...</code> 直接获取当前会话应使用的模型。
+          </p>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 3: 用量账本 ==================== -->
+      <section class="panel" id="panel-ledger">
+        <div class="panel-header">
+          <div>
+            <h2>实测用量、耗时与来源账本</h2>
+            <p class="muted">按月记录每次请求的 Token 实测消耗、首字延迟（TTFT）、总耗时与调用来源，默认不落盘对话正文。</p>
+          </div>
+          <div class="panel-actions">
+            <select id="ledger-range" class="select">
+              <option value="today">今日</option>
+              <option value="7d" selected>近 7 天</option>
+              <option value="30d">近 30 天</option>
+              <option value="all">全部记录</option>
+            </select>
+            <select id="ledger-source" class="select">
+              <option value="">全部来源</option>
+            </select>
+            <select id="ledger-provider" class="select">
+              <option value="">全部供应商</option>
+            </select>
+            <select id="ledger-status" class="select">
+              <option value="">全部状态</option>
+              <option value="ok">仅成功</option>
+              <option value="error">仅失败</option>
+            </select>
+            <button class="btn btn-secondary" id="ledger-refresh-btn" type="button">↻ 刷新</button>
+            <button class="btn btn-danger-outline" id="ledger-clear-btn" type="button">清空账本</button>
+          </div>
+        </div>
+
+        <div class="kpi-grid" id="ledger-kpis"></div>
+
+        <div class="ledger-charts-row">
+          <div class="card chart-card">
+            <div class="card-title-row">
+              <h3>每日 Token 消耗趋势</h3>
+              <span class="muted small" id="trend-subtitle">-</span>
+            </div>
+            <div id="daily-chart" class="daily-chart"></div>
+          </div>
+          <div class="card rank-card">
+            <h3>按来源统计</h3>
+            <div id="rank-source" class="rank-list"></div>
+          </div>
+        </div>
+
+        <div class="ledger-ranks-row">
+          <div class="card rank-card">
+            <h3>按供应商统计</h3>
+            <div id="rank-provider" class="rank-list"></div>
+          </div>
+          <div class="card rank-card">
+            <h3>按请求模型 / 别名统计</h3>
+            <div id="rank-model" class="rank-list"></div>
+          </div>
+        </div>
+
+        <div class="card table-card">
+          <div class="card-title-row">
+            <h3>最近请求流水（最多显示 100 条）</h3>
+            <span class="muted small" id="ledger-count-hint"></span>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>时间</th>
+                  <th>来源</th>
+                  <th>请求模型</th>
+                  <th>实际路由</th>
+                  <th>模式</th>
+                  <th>TTFT / 总耗时</th>
+                  <th>Tokens (入/出/总)</th>
+                  <th>状态</th>
+                </tr>
+              </thead>
+              <tbody id="ledger-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 4: 多端接入指南 ==================== -->
+      <section class="panel" id="panel-connect">
+        <div class="panel-header">
+          <div>
+            <h2>多端一键接入指南</h2>
+            <p class="muted">将各客户端指向同一个本地地址，通过 API Key 前缀（如 <code>mh-cursor</code>）或 <code>X-ModelHub-Source</code> 请求头即可在账本里自动区分来源。</p>
+          </div>
+        </div>
+        <div class="connect-grid" id="connect-grid"></div>
+      </section>
+
+      <!-- ==================== TAB 5: 网关设置 ==================== -->
+      <section class="panel" id="panel-settings">
+        <div class="panel-header">
+          <div>
+            <h2>网关运行设置与访问安全</h2>
+            <p class="muted">默认仅监听 <code>127.0.0.1</code> 并免强鉴权；如需严格限制本地调用方，可开启本地令牌校验。</p>
+          </div>
+        </div>
+        <div class="settings-grid">
+          <form class="card settings-form" id="settings-form">
+            <h3>路由与代理策略</h3>
+            <label class="switch-row">
+              <div>
+                <strong>启用自动主备切换（Failover）</strong>
+                <div class="muted small">主上游超时、断连或返回指定错误码时自动切换下一个备选节点</div>
+              </div>
+              <input type="checkbox" id="set-enableFailover" />
+            </label>
+            <label class="switch-row">
+              <div>
+                <strong>流式请求自动附带 <code>include_usage</code></strong>
+                <div class="muted small">确保 SSE 流式响应也能精确采集实测 Token（可在单个供应商级单独关闭）</div>
+              </div>
+              <input type="checkbox" id="set-includeUsageOnStream" />
+            </label>
+            <label class="switch-row">
+              <div>
+                <strong>在 <code>/v1/models</code> 中暴露原始供应商模型</strong>
+                <div class="muted small">开启后除逻辑别名外，同时暴露 <code>provider/model</code> 供客户端直接点选</div>
+              </div>
+              <input type="checkbox" id="set-exposeProviderModels" />
+            </label>
+            <div class="form-row-2">
+              <label class="field">
+                <span>默认请求超时 (ms)</span>
+                <input type="number" class="input" id="set-defaultTimeoutMs" min="1000" step="1000" />
+              </label>
+              <label class="field">
+                <span>测速探测超时 (ms)</span>
+                <input type="number" class="input" id="set-probeTimeoutMs" min="1000" step="1000" />
+              </label>
+            </div>
+            <label class="field">
+              <span>触发主备切换的 HTTP 状态码（逗号分隔）</span>
+              <input type="text" class="input" id="set-failoverStatuses" placeholder="408,429,500,502,503,504" />
+            </label>
+            <label class="switch-row">
+              <div>
+                <strong>开启严格本地令牌校验</strong>
+                <div class="muted small">开启后，访问 <code>/v1/*</code> 必须携带下方已登记的本地令牌</div>
+              </div>
+              <input type="checkbox" id="set-requireLocalToken" />
+            </label>
+            <div class="form-actions">
+              <button class="btn btn-primary" type="submit">保存网关设置</button>
+            </div>
+          </form>
+
+          <div class="card">
+            <h3>本地访问令牌管理</h3>
+            <p class="muted small">即使不开启强制校验，也可直接用 <code>mh-fishmem</code> / <code>mh-cursor</code> / <code>mh-dsh</code> 作为占位 Key 来标识来源。如需强鉴权，在此创建专属令牌。</p>
+            <div class="token-create-row">
+              <input type="text" id="new-token-label" class="input" placeholder="来源标签，如 cursor / dsh / script" />
+              <button class="btn btn-secondary" id="create-token-btn" type="button">+ 生成令牌</button>
+            </div>
+            <div id="created-token-banner" class="created-token-banner hidden"></div>
+            <div id="tokens-list" class="tokens-list"></div>
+          </div>
+        </div>
+
+        <div class="settings-grid" style="margin-top:14px;">
+          <!-- 卡片：加密保险库与本地主密码登录 -->
+          <div class="card" id="security-auth-card">
+            <div class="card-title-row">
+              <h3>🔐 加密保险库与本地登录密码</h3>
+              <span class="badge badge-ok" id="vault-status-badge">AES-256-GCM</span>
+            </div>
+            <p class="muted small" id="vault-status-desc" style="margin:6px 0 12px">
+              所有供应商 API Key 与本地访问令牌均使用 AES-256-GCM 静态加密落盘，主密钥受系统用户凭据保护。开启本地主密码后，打开管理台与管理 API 需输入密码解锁（不影响本机 <code>/v1/*</code> 模型调用）。
+            </p>
+            <div id="admin-auth-body" class="settings-form"></div>
+          </div>
+
+          <!-- 卡片：本地 Prompt 隐私脱敏与还原 -->
+          <div class="card" id="privacy-mask-card">
+            <div class="card-title-row">
+              <h3>🛡️ 本地隐私脱敏与回复还原</h3>
+              <span class="badge badge-muted" id="privacy-status-badge">未开启</span>
+            </div>
+            <p class="muted small" style="margin:6px 0 12px">
+              发往上游模型前，在本地内存自动将 Prompt 中的密钥/私钥/凭据替换为占位符（如 <code>__MH_KEY_1__</code>），收到回复（含 SSE 流式）后无缝还原，映射表绝不落盘。
+            </p>
+            <form id="privacy-form" class="settings-form">
+              <label class="switch-row">
+                <div>
+                  <strong>启用本地隐私脱敏与自动还原</strong>
+                  <div class="muted small">单次请求也可通过请求头 <code>X-ModelHub-Privacy-Mask: on|off</code> 动态覆盖</div>
+                </div>
+                <input type="checkbox" id="pm-enabled" />
+              </label>
+              <div class="check-row" style="flex-wrap:wrap;gap:10px 16px;">
+                <label class="check-inline"><input type="checkbox" id="pm-apiKeys" checked /> API Keys (<code>sk-</code> / <code>ghp_</code> / <code>AIza</code> 等)</label>
+                <label class="check-inline"><input type="checkbox" id="pm-privateKeys" checked /> PEM 私钥块</label>
+                <label class="check-inline"><input type="checkbox" id="pm-credentials" checked /> URL/配置密码凭据</label>
+                <label class="check-inline"><input type="checkbox" id="pm-emails" /> 电子邮箱</label>
+                <label class="check-inline"><input type="checkbox" id="pm-phones" /> 手机号</label>
+              </div>
+              <div class="form-actions" style="display:flex;gap:8px;align-items:center;">
+                <button class="btn btn-primary btn-sm" type="submit">保存脱敏策略</button>
+                <button class="btn btn-secondary btn-sm" id="pm-fill-sample-btn" type="button">填入测试文本</button>
+                <button class="btn btn-secondary btn-sm" id="pm-test-btn" type="button">⚡ 本地试测脱敏/还原</button>
+              </div>
+            </form>
+            <div style="margin-top:10px;">
+              <textarea id="pm-sample-input" class="textarea mono-input" rows="2" placeholder="输入含敏感信息的测试文本（如 API_KEY=sk-test1234567890abcdef123456），点击上方按钮本地预览脱敏与还原效果..."></textarea>
+              <div id="pm-preview-output" class="probe-box hidden" style="margin-top:8px;"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:14px;" id="autostart-card">
+          <div class="card-title-row">
+            <h3>🚀 开机自启与伴随启动（DSH / Codex / Claude 等）</h3>
+            <button class="btn-chip" id="autostart-refresh-btn" type="button">↻ 刷新状态</button>
+          </div>
+          <p class="muted small" style="margin:6px 0 12px">支持无黑框开机静默自启，以及在终端运行 <code>dsh</code> / <code>codex</code> / <code>claude</code> 或点击 DSH 桌面图标时自动静默伴随拉起 ModelHub。</p>
+          <div id="autostart-body" class="settings-form">
+            <div class="empty-state">正在加载启动状态...</div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ==================== 弹窗：新增/编辑供应商 ==================== -->
+  <div class="modal-backdrop hidden" id="provider-modal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="provider-modal-title">编辑供应商</h3>
+        <button class="icon-btn" id="provider-modal-close" type="button">✕</button>
+      </div>
+      <form id="provider-form" class="modal-body">
+        <div class="template-row" id="provider-templates">
+          <span class="muted small">快速套用模板：</span>
+          <button type="button" class="btn-chip" data-tpl="deepseek">DeepSeek</button>
+          <button type="button" class="btn-chip" data-tpl="glm">GLM 智谱</button>
+          <button type="button" class="btn-chip" data-tpl="gemini">Gemini 兼容</button>
+          <button type="button" class="btn-chip" data-tpl="ollama">本机 Ollama</button>
+        </div>
+
+        <div class="form-row-2">
+          <label class="field">
+            <span>供应商 ID <small class="muted">（唯一标识，如 deepseek-official）</small></span>
+            <input type="text" class="input" id="pf-id" required placeholder="deepseek-official" />
+          </label>
+          <label class="field">
+            <span>显示名称</span>
+            <input type="text" class="input" id="pf-name" required placeholder="DeepSeek 官方" />
+          </label>
+        </div>
+
+        <label class="field">
+          <span>Base URL <small class="muted">（含 /v1 或 /v4，不含 /chat/completions；agy CLI 用 agy://local）</small></span>
+          <input type="text" class="input" id="pf-baseUrl" required placeholder="https://api.deepseek.com/v1" />
+        </label>
+
+        <label class="field">
+          <span>API Key <small class="muted" id="pf-key-hint">（永不明文回显；编辑时留空表示保留原密钥）</small></span>
+          <div class="key-input-row">
+            <input type="password" class="input" id="pf-apiKey" autocomplete="off" placeholder="留空则保留现有密钥，或输入新 Key..." />
+            <label class="check-inline" id="pf-clear-key-wrap">
+              <input type="checkbox" id="pf-clearKey" /> 清空密钥
+            </label>
+          </div>
+        </label>
+
+        <label class="field">
+          <span>可用模型列表 <small class="muted">（每行一个或用逗号分隔，也可先测速自动拉取）</small></span>
+          <textarea class="textarea" id="pf-models" rows="3" placeholder="deepseek-chat&#10;deepseek-reasoner"></textarea>
+        </label>
+
+        <div class="form-row-2">
+          <label class="field">
+            <span>单请求超时 (ms)</span>
+            <input type="number" class="input" id="pf-timeoutMs" min="1000" step="1000" value="90000" />
+          </label>
+          <label class="field">
+            <span>备注</span>
+            <input type="text" class="input" id="pf-note" placeholder="如：主力账号 / 备用中转" />
+          </label>
+        </div>
+
+        <div id="pf-agy-panel" class="agy-panel hidden">
+          <div class="agy-panel-head">
+            <div>
+              <strong>Antigravity CLI 后台模型与会话槽位</strong>
+              <small class="muted" id="pf-agy-hint">选完即生效，无需重启</small>
+            </div>
+            <button class="btn btn-secondary btn-sm" id="pf-agy-refresh-btn" type="button">↻ 刷新 agy 模型</button>
+          </div>
+          <div class="form-row-2">
+            <label class="field">
+              <span>供应商默认后台模型 <small class="muted">（x-agy-model）</small></span>
+              <select class="input" id="pf-agy-model">
+                <option value="">跟随 agy CLI 全局默认</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>执行权限模式 <small class="muted">（x-agy-mode）</small></span>
+              <select class="input" id="pf-agy-mode">
+                <option value="">默认（需授权，命令会被拦截）</option>
+                <option value="accept-edits">accept-edits（自动放行文件编辑）</option>
+                <option value="auto">auto（自动审批工具与命令）</option>
+                <option value="plan">plan（只读规划模式）</option>
+              </select>
+            </label>
+          </div>
+          <label class="field">
+            <span>默认工作目录 <small class="muted">（x-agy-cwd）</small></span>
+            <input type="text" class="input mono-input" id="pf-agy-cwd" placeholder="/path/to/workspace" />
+          </label>
+          <label class="check-inline" style="color: var(--warn);">
+            <input type="checkbox" id="pf-agy-skipPermissions" />
+            <span>无头模式自动跳过权限审批（<code>x-agy-skip-permissions</code>，放行终端命令，仅限本机自用）</span>
+          </label>
+          <div class="field">
+            <span>各会话槽位独立模型与会话控制 <small class="muted">（优先级高于供应商默认；切换立即落盘生效）</small></span>
+            <div id="pf-agy-slots" class="agy-slots-list"></div>
+          </div>
+        </div>
+
+        <label class="field">
+          <span>额外请求头 JSON <small class="muted">（可选，如 OpenRouter 的 HTTP-Referer）</small></span>
+          <input type="text" class="input mono-input" id="pf-extraHeaders" placeholder="{}" />
+        </label>
+
+        <div class="check-row">
+          <label class="check-inline">
+            <input type="checkbox" id="pf-enabled" checked /> 启用该供应商
+          </label>
+          <label class="check-inline">
+            <input type="checkbox" id="pf-includeUsage" checked /> 流式附加 <code>include_usage</code>
+          </label>
+        </div>
+
+        <div id="pf-probe-output" class="probe-box hidden"></div>
+
+        <div class="modal-footer">
+          <button class="btn btn-secondary" id="pf-probe-btn" type="button">⚡ 测试连通并拉取模型</button>
+          <div class="spacer"></div>
+          <button class="btn btn-secondary" id="pf-cancel-btn" type="button">取消</button>
+          <button class="btn btn-primary" type="submit">保存供应商</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== 弹窗：新增/编辑逻辑别名 ==================== -->
+  <div class="modal-backdrop hidden" id="alias-modal">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <h3 id="alias-modal-title">编辑逻辑别名</h3>
+        <button class="icon-btn" id="alias-modal-close" type="button">✕</button>
+      </div>
+      <form id="alias-form" class="modal-body">
+        <div class="form-row-2">
+          <label class="field">
+            <span>逻辑别名 ID <small class="muted">（客户端传入的 model 名）</small></span>
+            <input type="text" class="input" id="af-id" required placeholder="chat-fast" />
+          </label>
+          <label class="field">
+            <span>别名标题</span>
+            <input type="text" class="input" id="af-name" required placeholder="日常快聊" />
+          </label>
+        </div>
+
+        <label class="field">
+          <span>用途说明</span>
+          <input type="text" class="input" id="af-description" placeholder="例如：日常对话，主用 DeepSeek，不可用时切 GLM / Ollama" />
+        </label>
+
+        <label class="check-inline">
+          <input type="checkbox" id="af-enabled" checked /> 启用该逻辑别名
+        </label>
+
+        <div class="targets-section">
+          <div class="card-title-row">
+            <strong>主备目标链 <small class="muted">（第 1 项为主路线，故障时依次降级）</small></strong>
+            <button class="btn-chip" id="af-add-target-btn" type="button">+ 添加备选目标</button>
+          </div>
+          <div id="af-targets-list" class="targets-editor"></div>
+        </div>
+
+        <div class="modal-footer">
+          <div class="spacer"></div>
+          <button class="btn btn-secondary" id="af-cancel-btn" type="button">取消</button>
+          <button class="btn btn-primary" type="submit">保存别名</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== 弹窗：从 DSH 一键导入 ==================== -->
+  <div class="modal-backdrop hidden" id="dsh-modal">
+    <div class="modal modal-xl">
+      <div class="modal-header">
+        <div>
+          <h3>从本机 DSH 一键导入供应商与密钥</h3>
+          <div class="muted small">只读解析 <code>~/.dsh/.credentials.yaml</code> 与 <code>profiles/*/cordis.patch.yml</code>，绝不改动 DSH 原文件，密钥永不明文回显。</div>
+        </div>
+        <button class="icon-btn" id="dsh-modal-close" type="button">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="dsh-controls">
+          <input type="text" class="input mono-input" id="dsh-dir-input" placeholder="留空自动读取本机 ~/.dsh" />
+          <select class="select" id="dsh-profile-select">
+            <option value="__all__">合并全部 Profile</option>
+          </select>
+          <button class="btn btn-secondary" id="dsh-rescan-btn" type="button">🔍 扫描</button>
+        </div>
+
+        <div id="dsh-summary" class="probe-box hidden"></div>
+
+        <div class="dsh-toolbar">
+          <div class="panel-actions">
+            <button class="btn-chip" id="dsh-sel-withkey" type="button">仅选已匹配密钥</button>
+            <button class="btn-chip" id="dsh-sel-all" type="button">全选</button>
+            <button class="btn-chip" id="dsh-sel-none" type="button">全不选</button>
+          </div>
+          <div class="check-row">
+            <label class="check-inline">
+              <input type="checkbox" id="dsh-opt-overwrite" checked /> 覆盖已存在项（合并模型）
+            </label>
+            <label class="check-inline">
+              <input type="checkbox" id="dsh-opt-enable" checked /> 导入后自动启用（有密钥项）
+            </label>
+          </div>
+        </div>
+
+        <div id="dsh-items-list" class="dsh-items-list">
+          <div class="empty-state">正在扫描本机 DSH 配置...</div>
+        </div>
+
+        <div class="modal-footer">
+          <span class="muted small" id="dsh-selected-hint">已选 0 项</span>
+          <div class="spacer"></div>
+          <button class="btn btn-secondary" id="dsh-cancel-btn" type="button">取消</button>
+          <button class="btn btn-primary" id="dsh-apply-btn" type="button" disabled>一键导入所选</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 弹窗：首次使用启动向导（开机自启 / 伴随启动） ==================== -->
+  <div class="modal-backdrop hidden" id="onboarding-modal">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <div>
+          <h3>✨ 欢迎使用 ModelHub · 首次启动向导</h3>
+          <div class="muted small">推荐选配「开机自启」或「伴随启动」，让你在 DSH / Codex / Cursor 里随时无感直连本地网关（之后随时可在「⚙️ 网关设置」更改）。</div>
+        </div>
+        <button class="icon-btn" id="ob-close-btn" type="button">✕</button>
+      </div>
+      <div class="modal-body">
+        <label class="switch-row">
+          <div>
+            <strong>🚀 开启系统开机静默自启（推荐）</strong>
+            <div class="muted small">系统登录时在后台无黑框拉起 ModelHub，不弹窗口、防重复启动</div>
+          </div>
+          <input type="checkbox" id="ob-boot-chk" checked />
+        </label>
+
+        <div class="switch-row" style="cursor:default;flex-direction:column;align-items:stretch;gap:8px;">
+          <label style="display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;">
+            <div>
+              <strong>🔗 开启终端 CLI 伴随启动（Codex / DSH / Claude 等）</strong>
+              <div class="muted small">在终端执行下方任一命令时自动静默确保 ModelHub 在线（可随时一键无痕卸载）</div>
+            </div>
+            <input type="checkbox" id="ob-comp-chk" checked />
+          </label>
+          <input type="text" class="input mono-input" id="ob-comp-cmds" value="dsh, codex, claude" placeholder="逗号分隔命令名，如 dsh, codex, claude" />
+        </div>
+
+        <label class="switch-row hidden" id="ob-bridge-row">
+          <div>
+            <strong>💬 接入本机 DSH / QQ-Bridge 启动脚本伴随启动</strong>
+            <div class="muted small">点击桌面 DSH 启动图标时顺带静默拉起 ModelHub（自动备份原脚本）</div>
+          </div>
+          <input type="checkbox" id="ob-bridge-chk" checked />
+        </label>
+
+        <div class="modal-footer">
+          <button class="btn btn-secondary" id="ob-skip-btn" type="button">跳过，稍后再配</button>
+          <div class="spacer"></div>
+          <button class="btn btn-primary" id="ob-apply-btn" type="button">✨ 应用所选并开始使用</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 弹窗：安全重启 / 退出前在途检测 ==================== -->
+  <div class="modal-backdrop hidden" id="power-modal">
+    <div class="modal">
+      <div class="modal-header">
+        <div>
+          <h3>🛡️ 安全退出 / 重启检测</h3>
+          <div class="muted small">退出或重启前自动检测是否仍有 DSH / Cursor / 脚本正在使用网关模型，避免打断运行中的任务。</div>
+        </div>
+        <button class="icon-btn" id="power-close-btn" type="button">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="power-check-box" class="probe-result">正在检测网关当前活跃请求...</div>
+        <div id="power-inflight-list" class="tokens-list"></div>
+        <div class="modal-footer">
+          <button class="btn btn-secondary" id="power-recheck-btn" type="button">🔍 重新检测</button>
+          <div class="spacer"></div>
+          <button class="btn btn-secondary" id="power-cancel-btn" type="button">取消</button>
+          <button class="btn btn-primary" id="power-restart-btn" type="button" disabled>🔄 确认安全重启</button>
+          <button class="btn btn-danger-outline" id="power-shutdown-btn" type="button" disabled>⏻ 确认安全退出</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 全屏遮罩：本地主密码登录解锁 ==================== -->
+  <div class="auth-gate hidden" id="auth-gate">
+    <div class="auth-card">
+      <div class="auth-card-head">
+        <div class="brand-logo" aria-hidden="true">MH</div>
+        <div>
+          <h2 style="margin:0;font-size:18px;">ModelHub 管理台已锁定</h2>
+          <div class="muted small">请输入本地主密码解锁管理界面（本机模型转发通道不受影响）</div>
+        </div>
+      </div>
+      <form id="auth-login-form" class="settings-form" style="margin-top:16px;">
+        <label class="field">
+          <span>主密码</span>
+          <input type="password" class="input" id="auth-login-password" autocomplete="current-password" required placeholder="输入本地主密码..." />
+        </label>
+        <label class="check-inline">
+          <input type="checkbox" id="auth-login-remember" checked /> 在本机浏览器记住登录状态
+        </label>
+        <div id="auth-login-error" class="probe-result err hidden"></div>
+        <button class="btn btn-primary" id="auth-login-submit" type="submit" style="width:100%;justify-content:center;">🔓 解锁进入管理台</button>
+      </form>
+      <div class="muted small" style="margin-top:12px;text-align:center;">
+        AES-256-GCM 静态加密 · 仅监听本机回环地址
+      </div>
+    </div>
+  </div>
+
+  <!-- 全局 Toast -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

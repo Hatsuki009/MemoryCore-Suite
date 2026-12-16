@@ -1,0 +1,9 @@
+# 强制源码与可执行脚本统一使用 LF，避免 Windows 下 pnpm pack 报 ERR_PNPM_BIN_CRLF
+* text=auto eol=lf
+bin/* text eol=lf
+*.mjs text eol=lf
+*.js text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+*.yml text eol=lf
+*.html text eol=lf

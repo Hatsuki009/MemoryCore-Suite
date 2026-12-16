@@ -1,0 +1,10 @@
+node_modules/
+memory/
+state/
+data/
+logs/
+*.log
+*.bak*
+.env*
+/runtime/
+/im-gateway/config.json

@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "description": "冻结词法调参校验集（20 条合成记忆 + 10 个核心查询），用于锁死 BM25 (k1=1.5, b=0.75)、标签双倍词频、硬标识加成 (0.30)、词法及格线 (0.22)、噪音边际 (0.08) 与时间先后判据。",
+  "now": "2026-12-08T12:00:00+08:00",
+  "nodes": [
+    { "id": "n1", "kind": "work", "text": "ComfyUI 图像重绘 denoise 参数实测设为 0.35 细节最稳", "tags": ["参数", "denoise"], "created": "2026-12-05T10:00:00+08:00" },
+    { "id": "n2", "kind": "work", "text": "Windows 打包遇到 ERR_PNPM_BIN_CRLF 报错需要用 .gitattributes 强制 bin/*.mjs 为 LF", "tags": ["报错", "打包"], "created": "2026-12-06T10:00:00+08:00" },
+    { "id": "n3", "kind": "work", "text": "本地模型网关 ModelHub 默认监听 127.0.0.1:3738，提供 OpenAI 与 Anthropic 双协议", "tags": ["网关", "端口"], "created": "2026-12-06T12:00:00+08:00" },
+    { "id": "n4", "kind": "work", "text": "MemoryCore Studio 控制台运行在 3737 端口，伴随透明反代运行在 3739 端口", "tags": ["Studio", "端口"], "created": "2026-12-07T09:00:00+08:00" },
+    { "id": "n5", "kind": "work", "text": "发布 npm 包时使用 npm publish --otp=6位验证码 可以避免拉起系统默认浏览器", "tags": ["npm", "发布"], "created": "2026-12-07T18:00:00+08:00" },
+    { "id": "n6", "kind": "work", "text": "数据库备份脚本位于 /opt/scripts/nightly-pg-backup.sh，每晚凌晨两点执行", "tags": ["备份", "脚本"], "created": "2026-12-01T08:00:00+08:00" },
+    { "id": "n7", "kind": "work", "text": "测试环境缓存默认过期时间设为 300 秒", "tags": ["缓存"], "created": "2026-10-01T09:00:00+08:00" },
+    { "id": "n8", "kind": "work", "text": "测试环境缓存默认过期时间设为 900 秒", "tags": ["缓存"], "created": "2026-12-07T20:00:00+08:00" },
+    { "id": "n9", "kind": "style", "text": "技术排障回复保持结论先行、附实测数字，不要堆砌客套话", "tags": ["沟通风格"], "created": "2026-12-02T11:00:00+08:00" },
+    { "id": "n10", "kind": "life", "text": "日常喝咖啡偏好冰美式，不加糖也不加奶", "tags": ["饮食", "咖啡"], "created": "2026-12-03T14:00:00+08:00" },
+    { "id": "n11", "kind": "life", "text": "家里养了一只三花猫，名字叫团子，最喜欢晒太阳", "tags": ["宠物"], "created": "2026-12-04T15:00:00+08:00" },
+    { "id": "n12", "kind": "skill", "text": "排查 Node ESM 路径兼容问题时优先使用 fileURLToPath 替代 URL.pathname", "tags": ["Node", "路径"], "created": "2026-12-07T21:00:00+08:00" },
+    { "id": "n13", "kind": "work", "text": "CI 矩阵在 Ubuntu 与 Windows 上同时验证 Node 22 和 Node 24 四个组合", "tags": ["CI", "GitHub"], "created": "2026-12-07T22:00:00+08:00" },
+    { "id": "n14", "kind": "work", "text": "Embedding 向量检索支持本地 llama-server 托管 bge-m3 模型通过 8081 端口提供服务", "tags": ["embedding", "bge-m3"], "created": "2026-12-06T16:00:00+08:00" },
+    { "id": "n15", "kind": "work", "text": "日志归档目录 logs/trace-YYYYMM.jsonl 按月切分且采用纯追加 JSONL 格式", "tags": ["trace", "日志"], "created": "2026-12-08T08:00:00+08:00" },
+    { "id": "n16", "kind": "life", "text": "周末骑行路线常去江滨绿道，往返大约二十公里", "tags": ["运动", "骑行"], "created": "2026-12-01T17:00:00+08:00" },
+    { "id": "n17", "kind": "work", "text": "前端界面支持曜石琥珀、暖纸墨韵与苔原松翠三套主题切换", "tags": ["UI", "主题"], "created": "2026-12-06T20:00:00+08:00" },
+    { "id": "n18", "kind": "work", "text": "角色隔离通过 personas/<id>/raw/ 实现物理分目录存储，切换角色不串记忆", "tags": ["persona", "隔离"], "created": "2026-12-06T19:00:00+08:00" },
+    { "id": "n19", "kind": "skill", "text": "写单元测试统一用 node:test 和 os.tmpdir() 临时隔离目录，跑完在 after 钩子清理", "tags": ["单测", "规范"], "created": "2026-12-08T09:00:00+08:00" },
+    { "id": "n20", "kind": "work", "text": "HTTP 请求超时默认设置 30000 毫秒，超时后通过 AbortController 中止连接", "tags": ["网络", "超时"], "created": "2026-12-05T19:00:00+08:00" }
+  ],
+  "queries": [
+    { "id": "q01", "query": "denoise 参数调多少", "expectTop3": "n1", "expectTop1": "n1", "note": "英文技术词 + 中文参数" },
+    { "id": "q02", "query": "ERR_PNPM_BIN_CRLF 怎么修", "expectTop3": "n2", "expectTop1": "n2", "note": "硬标识报错码整词加成" },
+    { "id": "q03", "query": "ModelHub 监听哪个端口", "expectTop3": "n3", "expectTop1": "n3", "note": "专有名词 + 端口" },
+    { "id": "q04", "query": "npm publish 怎么跳过浏览器弹窗", "expectTop3": "n5", "expectTop1": "n5", "note": "命令短语召回" },
+    { "id": "q05", "query": "/opt/scripts/nightly-pg-backup.sh 几点跑", "expectTop3": "n6", "expectTop1": "n6", "note": "绝对路径硬标识" },
+    { "id": "q06", "query": "测试环境缓存默认过期时间是多少", "expectTop3": "n8", "preferBefore": ["n8", "n7"], "note": "同骨架新旧条目时间先后判据" },
+    { "id": "q07", "query": "平时喝什么咖啡", "expectTop3": "n10", "expectTop1": "n10", "note": "生活偏好中文分词" },
+    { "id": "q08", "query": "fileURLToPath 处理路径兼容", "expectTop3": "n12", "expectTop1": "n12", "note": "标识符 + 中文主题" },
+    { "id": "q09", "query": "bge-m3 本地服务开在哪个端口", "expectTop3": "n14", "expectTop1": "n14", "note": "带连字符模型名硬标识" },
+    { "id": "q10", "query": "完全无关的量子超导托卡马克装置磁约束", "expectEmpty": true, "note": "噪音与词法及格线过滤" }
+  ]
+}

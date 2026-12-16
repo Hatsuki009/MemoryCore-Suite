@@ -1,0 +1,32 @@
+{
+  "name": "corpus-organ",
+  "version": "0.1.0",
+  "description": "Pluggable external knowledge corpus organ with three-level participation modes and zero-dependency local storage.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/corpus.mjs",
+    "./organ-adapter": "./src/organ-adapter.mjs"
+  },
+  "bin": {
+    "corpus-mcp": "bin/corpus-mcp.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Hatsuki009/corpus-organ.git"
+  },
+  "files": [
+    "bin/",
+    "src/",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test",
+    "typecheck": "node scripts/typecheck.mjs",
+    "mcp": "node bin/corpus-mcp.mjs"
+  }
+}
