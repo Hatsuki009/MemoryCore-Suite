@@ -1,0 +1,23 @@
+{
+  "name": "memorycore-suite",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "fishmem",
+    "affect-organ",
+    "corpus-organ",
+    "context-governor",
+    "modelhub",
+    "strategy-router",
+    "im-gateway",
+    "fishmem/adapters/codex-memorycore-adapter"
+  ],
+  "scripts": {
+    "start": "node suite.mjs",
+    "start:legacy": "node fishmem/bin/mem-ui.mjs",
+    "test": "npm test --workspaces && node --test test/*.test.mjs",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test:suite": "node --test test/*.test.mjs"
+  }
+}
