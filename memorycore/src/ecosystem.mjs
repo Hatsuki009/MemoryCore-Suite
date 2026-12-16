@@ -53,7 +53,7 @@ export const COMPONENTS = Object.freeze([
     id: 'memory-core',
     name: 'memory-core',
     role: '基础记忆核心（海马体）',
-    whenNeeded: '必装基础内核：长期记忆、原话溯源、Studio 控制台（3737）与透明反代（3739）。',
+    whenNeeded: '必装基础内核：长期记忆、原话溯源、Studio 控制台与透明反代。',
     dirs: ['memorycore', 'memory-core'],
     ports: [3737, 3739],
     repo: 'https://github.com/Hatsuki009/memory-core',
@@ -62,7 +62,7 @@ export const COMPONENTS = Object.freeze([
     update: 'npm install -g memory-core@latest',
     organMount: null,
     startCmd: 'npx memory-core',
-    note: '3737 Studio 与 organ HTTP，3739 透明反代；本组件自身。',
+    note: 'Studio、Organ HTTP 与模型代理可共用端口。',
   },
   {
     id: 'context-governor',
@@ -134,7 +134,7 @@ export const COMPONENTS = Object.freeze([
     install: 'git clone {repo} {dir}',
     update: 'git -C {dir} pull --ff-only',
     organMount: null,
-    startCmd: 'node {dir}/bin/modelhub.mjs',
+    startCmd: 'node {dir}/bin/modelhub.mjs --magpie',
     note: '3738 多上游别名路由与故障直连降级。',
   },
   {

@@ -77,6 +77,7 @@ function contentToText(content) {
 }
 
 export function extractLastUserText(input) {
+  if (typeof input === 'string') return input.trim();
   if (!Array.isArray(input)) return '';
   for (let i = input.length - 1; i >= 0; i -= 1) {
     const item = input[i];
@@ -278,6 +279,20 @@ async function handlePersonaCommand(ctx, body, command) {
   sendPersonaResponse(res, body, text);
 }
 
+export async function handleResponsesCommand(ctx, rawBody) {
+  let body;
+  try {
+    body = JSON.parse(rawBody);
+  } catch {
+    sendJson(ctx.res, 400, { error: { message: 'invalid JSON body', type: 'invalid_request_error' } });
+    return true;
+  }
+  const command = parsePersonaCommand(extractLastUserText(body?.input));
+  if (!command) return false;
+  await handlePersonaCommand(ctx, body, command);
+  return true;
+}
+
 async function proxyToMagpie(req, res, rawBody, magpieUrl) {
   let upstream;
   try {
@@ -318,20 +333,7 @@ export function createAdapterServer(options = {}) {
 
       const rawBody = req.method === 'POST' ? await readBody(req) : '';
       const isResponses = url.pathname === '/v1/responses' && req.method === 'POST';
-      if (isResponses) {
-        let body;
-        try {
-          body = JSON.parse(rawBody);
-        } catch {
-          sendJson(res, 400, { error: { message: 'invalid JSON body', type: 'invalid_request_error' } });
-          return;
-        }
-        const command = parsePersonaCommand(extractLastUserText(body.input));
-        if (command) {
-          await handlePersonaCommand({ res, memorycoreUrl, memorycoreSession }, body, command);
-          return;
-        }
-      }
+      if (isResponses && await handleResponsesCommand({ res, memorycoreUrl, memorycoreSession }, rawBody)) return;
 
       await proxyToMagpie(req, res, rawBody, magpieUrl);
     } catch (error) {

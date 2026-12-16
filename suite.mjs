@@ -1,3 +1,4 @@
+import { handleResponsesCommand } from './memorycore/adapters/codex-memorycore-adapter/server.mjs';
 import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { initMemory } from './memorycore/src/init.mjs';
@@ -30,6 +31,13 @@ export async function startSuite({ port = 3737, root = defaultRoot, upstream } =
     upstream: upstream || PROXY_UPSTREAM_PRESETS.magpie,
     respectPersistedUpstream: !upstream,
     watchUpstreamFile: !upstream,
+    onResponses(req, res, raw) {
+      return handleResponsesCommand({
+        res,
+        memorycoreUrl: 'http://' + host + ':' + studio.server.address().port,
+        memorycoreSession: req.headers['x-memorycore-session'] || process.env.ADAPTER_MEMORYCORE_SESSION || 'proxy-default',
+      }, raw);
+    },
   });
   const studio = createStudioServer({
     root, host, port, autoSync: false, sharedProxy: proxy,

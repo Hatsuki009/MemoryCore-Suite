@@ -8,6 +8,7 @@
 //   ④ 采集链路复用原版抽取 prompt / 质量闸 / 策略闸 / 四道闸（writeNode）+ 原文层（raw.mjs）
 //   ⑤ 零外部 npm 依赖，只绑本机 127.0.0.1，API Key 落本地 memory/studio/providers.json 且永不明文回传前端
 
+import { listenHttp } from './http-listener.mjs';
 import { execFile } from 'node:child_process';
 import { createServer } from 'node:http';
 import {
@@ -2058,17 +2059,10 @@ export function createStudioServer(opts = {}) {
     root,
     host,
     port,
-    start() {
-      return new Promise((resStart, rejStart) => {
-        server.once('error', rejStart);
-        server.listen(port, host, () => {
-          server.removeListener('error', rejStart);
-          scheduleAutoSync();
-          const addr = server.address();
-          const actualPort = typeof addr === 'object' && addr ? addr.port : port;
-          resStart({ host, port: actualPort, url: `http://${host}:${actualPort}` });
-        });
-      });
+    async start() {
+      const info = await listenHttp(server, host, port);
+      scheduleAutoSync();
+      return info;
     },
     stop() {
       if (syncTimer) { clearInterval(syncTimer); syncTimer = null; }

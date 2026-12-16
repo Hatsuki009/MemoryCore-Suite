@@ -28,6 +28,7 @@
 // 设计边界（刻意不做）：不做鉴权、不做限流、不做多上游负载均衡、不做模型名改写。
 // 这是个透明管道，多一件事就多一处「无感」会漏的地方。
 
+import { listenHttp } from './http-listener.mjs';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { Readable } from 'node:stream';
@@ -1038,7 +1039,7 @@ export function createMemoryProxy(opts = {}) {
           raw = await readBody(req, MAX_BODY_BYTES);
         } catch (e) {
           if (e?.code === 'BODY_TOO_LARGE') {
-            sendJson(res, 413, { ok: false, error: '请求体过大（超过 8MB），代理不接' });
+            sendJson(res, 413, { ok: false, error: '请求体超过代理上限' });
             return;
           }
           throw e;
@@ -1051,14 +1052,17 @@ export function createMemoryProxy(opts = {}) {
       if (pathname.startsWith('/v1/')) {
         let raw;
         try {
-          raw = method === 'GET' || method === 'HEAD' ? null : await readBody(req, MAX_BODY_BYTES);
+          const limit = pathname === '/v1/responses' && opts.onResponses ? 64 * 1024 * 1024 : MAX_BODY_BYTES;
+          raw = method === 'GET' || method === 'HEAD' ? null : await readBody(req, limit);
         } catch (e) {
           if (e?.code === 'BODY_TOO_LARGE') {
-            sendJson(res, 413, { ok: false, error: '请求体过大（超过 8MB），代理不接' });
+            sendJson(res, 413, { ok: false, error: '请求体超过代理上限' });
             return;
           }
           throw e;
         }
+        if (method === 'POST' && rawPathname === '/v1/responses' && opts.onResponses
+          && await opts.onResponses(req, res, raw)) return;
         await handlePassthrough(req, res, pathname, search, raw);
         return;
       }
@@ -1089,15 +1093,7 @@ export function createMemoryProxy(opts = {}) {
     },
     /** 等真正 listen 到才返回（端口 0 时回真实端口）。 */
     start() {
-      return new Promise((resStart, rejStart) => {
-        server.once('error', rejStart);
-        server.listen(port, host, () => {
-          server.removeListener('error', rejStart);
-          const addr = server.address();
-          const actualPort = typeof addr === 'object' && addr ? addr.port : port;
-          resStart({ host, port: actualPort, url: `http://${host}:${actualPort}` });
-        });
-      });
+      return listenHttp(server, host, port);
     },
     /** 关服务。**可重复调用**：第二次直接返回同一个 Promise。 */
     stop() {
