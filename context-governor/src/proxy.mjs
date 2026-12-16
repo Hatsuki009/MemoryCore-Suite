@@ -375,7 +375,7 @@ export function createGovernorProxy(opts) {
   const maxTotalTokens = Math.max(160, Number(opts.maxTotalTokens) || 32000);
   const fetchFn = typeof opts.fetchFn === 'function' ? opts.fetchFn : globalThis.fetch;
 
-  // assemble_request 消费配置（默认地址按任务卡为 3739，可通过参数/环境变量覆盖）
+  // 组装地址由 CLI、环境变量或共享默认值提供。
   const assembleUrl = String(opts.assembleUrl || DEFAULT_ASSEMBLE_URL).trim();
   const enableAssemble = opts.enableAssemble !== false && Boolean(assembleUrl);
   const assembleTimeoutMs = Math.max(100, Number(opts.assembleTimeoutMs) || 800);

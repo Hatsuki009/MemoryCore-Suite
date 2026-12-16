@@ -98,7 +98,7 @@ OpenAI 兼容客户端（DSH / Cherry Studio / Open WebUI / SillyTavern / ...）
 git clone <repo-url>
 Set-Location context-governor
 npm test
-node bin/context-governor.mjs --port 3740 --upstream http://127.0.0.1:3738/v1 --organ-url http://127.0.0.1:3737 --assemble-url http://127.0.0.1:3739/api/v1/organ/assemble_request --keep-turns 10 --max-recent-tokens 6000 --max-total-tokens 32000
+node bin/context-governor.mjs --port 3740 --upstream http://127.0.0.1:3738/v1 --organ-url http://127.0.0.1:3737 --assemble-url http://127.0.0.1:3737/api/v1/organ/assemble_request --keep-turns 10 --max-recent-tokens 6000 --max-total-tokens 32000
 ```
 
 在任意 OpenAI 兼容客户端中将 Base URL 指向 `http://127.0.0.1:3740/v1` 即可。`127.0.0.1` 与端口只是默认示例，均可通过参数或环境变量覆盖。
@@ -111,7 +111,7 @@ node bin/context-governor.mjs --port 3740 --upstream http://127.0.0.1:3738/v1 --
 | `--port` | `CG_PORT` | `3740` | 代理与看板端口 |
 | `--upstream` | `CG_UPSTREAM` | `http://127.0.0.1:3739/v1` | 上游 OpenAI 兼容地址 |
 | `--organ-url` / `--no-organ` | `CG_ORGAN_URL` | `http://127.0.0.1:3737` | memory-core 公开 organ 基址；`--no-organ` 关闭 |
-| `--assemble-url` / `--no-assemble` | `CG_ASSEMBLE_URL` | `http://127.0.0.1:3739/api/v1/organ/assemble_request` | 上下文组装端点；`--no-assemble` 关闭 |
+| `--assemble-url` / `--no-assemble` | `CG_ASSEMBLE_URL` | `http://127.0.0.1:3737/api/v1/organ/assemble_request` | 上下文组装端点；`--no-assemble` 关闭 |
 | `--assemble-timeout` | `CG_ASSEMBLE_TIMEOUT_MS` | `800` | 组装超时（毫秒） |
 | `--fidelity-budget` | `CG_FIDELITY_BUDGET` | `balanced` | `essence` / `balanced` / `verbatim` |
 | `--breakpoint-style` | `CG_BREAKPOINT_STYLE` | `anthropic` | `anthropic` / `none` |
@@ -299,7 +299,7 @@ Requires Node.js `>= 18.17.0` (CI uses Node 22). No runtime dependencies.
 git clone <repo-url>
 Set-Location context-governor
 npm test
-node bin/context-governor.mjs --port 3740 --upstream http://127.0.0.1:3738/v1 --organ-url http://127.0.0.1:3737 --assemble-url http://127.0.0.1:3739/api/v1/organ/assemble_request --keep-turns 10 --max-recent-tokens 6000 --max-total-tokens 32000
+node bin/context-governor.mjs --port 3740 --upstream http://127.0.0.1:3738/v1 --organ-url http://127.0.0.1:3737 --assemble-url http://127.0.0.1:3737/api/v1/organ/assemble_request --keep-turns 10 --max-recent-tokens 6000 --max-total-tokens 32000
 ```
 
 Point any OpenAI-compatible client at `http://127.0.0.1:3740/v1`. Addresses and ports above are defaults and can all be overridden by flags or environment variables.
@@ -312,7 +312,7 @@ Point any OpenAI-compatible client at `http://127.0.0.1:3740/v1`. Addresses and 
 | `--port` | `CG_PORT` | `3740` | Proxy and dashboard port |
 | `--upstream` | `CG_UPSTREAM` | `http://127.0.0.1:3739/v1` | Upstream OpenAI-compatible base URL |
 | `--organ-url` / `--no-organ` | `CG_ORGAN_URL` | `http://127.0.0.1:3737` | memory-core organ base URL; `--no-organ` disables |
-| `--assemble-url` / `--no-assemble` | `CG_ASSEMBLE_URL` | `http://127.0.0.1:3739/api/v1/organ/assemble_request` | Context assembly endpoint; `--no-assemble` disables |
+| `--assemble-url` / `--no-assemble` | `CG_ASSEMBLE_URL` | `http://127.0.0.1:3737/api/v1/organ/assemble_request` | Context assembly endpoint; `--no-assemble` disables |
 | `--assemble-timeout` | `CG_ASSEMBLE_TIMEOUT_MS` | `800` | Assembly timeout in ms |
 | `--fidelity-budget` | `CG_FIDELITY_BUDGET` | `balanced` | `essence` / `balanced` / `verbatim` |
 | `--breakpoint-style` | `CG_BREAKPOINT_STYLE` | `anthropic` | `anthropic` / `none` |

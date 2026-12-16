@@ -29,7 +29,9 @@
 
 日常服务状态与启停位于运行中的 3737 Studio「控制首页」。`入口.html` 是静态入口，只保留直接跳转和离线提示；Studio 离线时在 `MemoryCore-Suite` 目录运行 `npm run service -- start memorycore`。`npm run service` 是一次性 CLI，完成后退出，不监听 3736，也不需要旧常驻控制命令。
 
-服务 ID 为 `memorycore`、`modelhub`、`context-governor`、`codex-adapter`、`strategy-router`、`channel-organ`。启动和停止前都会核对监听端口对应进程的命令行身份；身份无法确认或端口被其他程序占用时拒绝操作。Studio 页面保护当前 Studio 自身进程，禁止在页内停止或重启它，避免自终止。控制写请求要求同源页面与 `x-memorycore-control: 1` 请求头。
+离线命令默认启动本仓 `suite.mjs`，继承 `MEMORYCORE_PORT`、`MEMORYCORE_DIR` 和 `MEMORYCORE_UPSTREAM`。独立旧适配器按需通过 `npm run service -- --manifest <清单路径> status` 等命令管理。其余配套服务仍按同级安装目录定位。
+
+服务 ID 为 `memorycore`、`modelhub`、`context-governor`、`strategy-router`、`channel-organ`。启动和停止前都会核对监听端口对应进程的命令行身份；身份无法确认或端口被其他程序占用时拒绝操作。Studio 页面保护当前 Studio 自身进程，禁止在页内停止或重启它，避免自终止。控制写请求要求同源页面与 `x-memorycore-control: 1` 请求头。
 
 当前服务定义仍指向本机既有安装路径，生产切流前不改变其启停目标；只读隔离测试使用独立临时服务定义，不触碰真实服务。
 

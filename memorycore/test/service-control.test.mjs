@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { createSuiteServiceController } from '../src/service-control.mjs';
+import { createSuiteServiceController, matchesServiceIdentity } from '../src/service-control.mjs';
 import { createStudioServer } from '../src/studio.mjs';
 
 const SUITE_ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -22,10 +22,11 @@ async function freePort() {
   return port;
 }
 
-function runCli(args, cwd) {
+function runCli(args, cwd, env = process.env) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [join(SUITE_ROOT, 'bin', 'suite-control.mjs'), ...args], {
       cwd,
+      env,
       windowsHide: true,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -45,6 +46,50 @@ const port = Number(process.argv[portIndex + 1]);
 const server = http.createServer((req, res) => res.end('ok'));
 server.listen(port, '127.0.0.1');
 `;
+
+test('identity requires the exact executable and entry, including quoted spaces', () => {
+  const entry = join(tmpdir(), 'suite test', 'suite.mjs');
+  const node = '"' + process.execPath + '"';
+  assert.ok(matchesServiceIdentity({ entry }, node + ' "' + entry + '" --test'));
+  assert.equal(matchesServiceIdentity({ entry }, node + ' "' + entry + '.bak"'), false);
+  assert.equal(matchesServiceIdentity({ entry }, node + ' other.mjs "' + entry + '"'), false);
+  assert.equal(matchesServiceIdentity({ entry }, 'other "' + entry + '"'), false);
+});
+
+test('stop cancels if the listener changed after the identity check', async () => {
+  let pid = 4200;
+  const entry = join(SUITE_ROOT, 'suite.mjs');
+  const controller = createSuiteServiceController({
+    platform: 'win32',
+    services: [{ id: 'demo', port: 45678, entry }],
+    runCommand: async (command) => command === 'netstat'
+      ? 'TCP 127.0.0.1:45678 0.0.0.0:0 LISTENING ' + pid++
+      : 'CommandLine="' + process.execPath + '" "' + entry + '"',
+    kill: () => assert.fail('listener must not be stopped'),
+  });
+  assert.equal((await controller.stop('demo')).state, 'listener_changed');
+});
+
+test('default offline command starts Suite with an isolated port and library', { timeout: 60000 }, async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'memorycore-offline-'));
+  const port = await freePort();
+  const env = {
+    ...process.env, MEMORYCORE_PORT: String(port), MEMORYCORE_DIR: dir,
+    MEMORYCORE_UPSTREAM: 'http://127.0.0.1:1/v1',
+  };
+  const cli = (action) => runCli(['--json', action, 'memorycore'], SUITE_ROOT, env);
+  const started = await cli('start');
+  assert.equal(started.code, 0, started.stderr + started.stdout);
+  assert.equal(JSON.parse(started.stdout).state, 'started');
+  t.after(async () => {
+    const stopped = await cli('stop');
+    assert.equal(JSON.parse(stopped.stdout).state, 'stopped');
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const ping = await fetch('http://127.0.0.1:' + port + '/api/ping');
+  assert.equal((await ping.json()).service, 'memorycore-studio');
+  assert.equal(JSON.parse((await cli('start')).stdout).state, 'already_running');
+});
 
 test('service controller starts, de-duplicates, restarts, stops and repeats stop', { timeout: 90000 }, async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'memorycore-service-'));

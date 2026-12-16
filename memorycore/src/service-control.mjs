@@ -1,7 +1,7 @@
 import { execFile, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import net from 'node:net';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
@@ -11,6 +11,7 @@ const SUITE_ROOT = resolve(__dirname, '..', '..');
 const WORK_ROOT = resolve(SUITE_ROOT, '..');
 const execFileAsync = promisify(execFile);
 const HOST = '127.0.0.1';
+const studioPort = Number(process.env.MEMORYCORE_PORT || 3737);
 
 function nodeService(script, cwd, extraArgs = []) {
   return {
@@ -25,12 +26,8 @@ export const DEFAULT_SERVICES = [
   {
     id: 'memorycore',
     name: '记忆工作台 (MemoryCore)',
-    port: 3737,
-    ...nodeService(
-      join(WORK_ROOT, 'fishmem', 'bin', 'mem-ui.mjs'),
-      join(WORK_ROOT, 'fishmem'),
-      ['--dir', join(WORK_ROOT, 'fishmem', 'memory'), '--port', '3737', '--no-open'],
-    ),
+    port: studioPort,
+    ...nodeService(join(SUITE_ROOT, 'suite.mjs'), SUITE_ROOT),
   },
   {
     id: 'modelhub',
@@ -63,15 +60,6 @@ export const DEFAULT_SERVICES = [
     ),
   },
   {
-    id: 'codex-adapter',
-    name: 'Codex 适配器',
-    port: 3741,
-    ...nodeService(
-      join(WORK_ROOT, 'fishmem', 'adapters', 'codex-memorycore-adapter', 'server.mjs'),
-      join(WORK_ROOT, 'fishmem', 'adapters', 'codex-memorycore-adapter'),
-    ),
-  },
-  {
     id: 'strategy-router',
     name: '策略路由 (Strategy Router)',
     port: 3742,
@@ -86,7 +74,7 @@ export const DEFAULT_SERVICES = [
         '--deep-url',
         'http://127.0.0.1:3740/v1',
         '--organ-url',
-        'http://127.0.0.1:3737',
+        'http://127.0.0.1:' + studioPort,
       ],
     ),
   },
@@ -104,9 +92,18 @@ export const DEFAULT_SERVICES = [
 
 export function matchesServiceIdentity(service, commandLine) {
   if (!commandLine || !service?.entry) return false;
-  const normalizedLine = String(commandLine).replace(/\\/g, '/').toLowerCase();
-  const normalizedEntry = String(service.entry).replace(/\\/g, '/').toLowerCase();
-  return normalizedLine.includes(normalizedEntry);
+  // Only recognize the direct executable + script layout used by nodeService.
+  const fields = /^\s*(?:"([^"]+)"|([^\s"]+))\s+(?:"([^"]+)"|([^\s"]+))(?=\s|$)/.exec(commandLine);
+  if (!fields) return false;
+  function samePath(actual, expected) {
+    const path = normalize(actual);
+    const target = normalize(expected);
+    return process.platform === 'win32'
+      ? path.toLowerCase() === target.toLowerCase()
+      : path === target;
+  }
+  return samePath(fields[1] || fields[2], service.command || process.execPath)
+    && samePath(fields[3] || fields[4], service.entry);
 }
 
 function normalizeService(raw) {
@@ -169,7 +166,8 @@ export function createSuiteServiceController(options = {}) {
     });
     return stdout;
   });
-  const services = (options.services || DEFAULT_SERVICES).map(normalizeService);
+  // A dynamically allocated Studio has no fixed port for external service control.
+  const services = (options.services ?? (studioPort === 0 ? [] : DEFAULT_SERVICES)).map(normalizeService);
   const byId = new Map(services.map((service) => [service.id, service]));
 
   async function readListeningMap() {
@@ -446,6 +444,14 @@ export function createSuiteServiceController(options = {}) {
       };
     }
 
+    const currentPid = (await readListeningMap()).get(service.port);
+    if (currentPid !== pid || await readProcessCommandLine(pid) !== commandLine) {
+      return {
+        ok: false, action, serviceId: service.id, port: service.port,
+        running: Boolean(currentPid), pid: currentPid || null,
+        state: 'listener_changed', message: '监听进程已变化，已取消停止操作',
+      };
+    }
     let killError = null;
     try {
       killProcess(pid);
