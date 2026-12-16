@@ -23,7 +23,7 @@ const first = argv[0] || '';
 function printHelp() {
   process.stdout.write(
     [
-      'MemoryCore (formerly memorycore-memorycore) — 可审计的本地机械生命记忆核',
+      'MemoryCore — 可审计的本地机械生命记忆核',
       '',
       '30 秒一键启动（默认拉起 Studio 3737 + 透明反代 3739）：',
       '  npx memory-core',

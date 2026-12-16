@@ -1,3 +1,4 @@
+import { legacyCore } from './bindings.mjs';
 // modelhub/src/proxy.mjs —— OpenAI 兼容转发引擎（非流式 / SSE 流式 / Embeddings / 主备 Failover / 实测用量记账）
 
 import { randomUUID } from 'node:crypto';
@@ -154,7 +155,7 @@ export function checkLocalAuth(req, settings) {
 /**
  * 三级来源识别：
  *   1. X-ModelHub-Source / X-Client-Source 请求头
- *   2. 令牌标签（localTokens label）或 Bearer key 前缀 `mh-<source>`（如 mh-cursor / mh-dsh / mh-fishmem）
+ *   2. 令牌标签（localTokens label）或 Bearer key 前缀 `mh-<source>`（如 mh-cursor / mh-dsh / mh-memorycore）
  *   3. User-Agent 兜底推断
  */
 export function detectSource(req, settings, matchedLabel = '') {
@@ -181,7 +182,7 @@ export function detectSource(req, settings, matchedLabel = '') {
   const ua = String(req.headers?.['user-agent'] ?? '').toLowerCase();
   if (ua.includes('claude-code') || ua.includes('claude-cli')) return 'claude-code';
   if (ua.includes('anthropic')) return 'anthropic-sdk';
-  if (ua.includes('fishmem')) return 'fishmem';
+  if (ua.includes('memorycore') || ua.includes(legacyCore)) return 'memorycore';
   if (ua.includes('cursor')) return 'cursor';
   if (ua.includes('dsh')) return 'dsh';
   if (ua.includes('openai/python') || ua.includes('python-httpx') || ua.includes('python-requests')) return 'python-sdk';

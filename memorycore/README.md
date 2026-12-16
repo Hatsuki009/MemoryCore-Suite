@@ -1,4 +1,4 @@
-# MemoryCore (formerly fishmem)
+# MemoryCore
 
 [![CI](https://github.com/Hatsuki009/memory-core/actions/workflows/ci.yml/badge.svg)](https://github.com/Hatsuki009/memory-core/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/memory-core)](https://www.npmjs.com/package/memory-core)

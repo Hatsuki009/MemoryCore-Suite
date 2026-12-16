@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to **MemoryCore** (formerly `memorycore-memorycore`) are documented here.
+All notable changes to **MemoryCore** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning.
 
 ## [1.8.2] - 2026-12-08

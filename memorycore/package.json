@@ -1,7 +1,7 @@
 {
   "name": "memory-core",
   "version": "2.0.0",
-  "description": "MemoryCore (formerly memorycore-memorycore): local-first, git-friendly auditable memory core for AI companions & agents — ESSENCE/EVIDENCE dual-plane drill-down, immune audit & sleep consolidation, 78.91% LoCoMo RRF hybrid recall, session-level /persona /model /skill proxy (3739), 10-tool MCP & Bento Studio (3737).",
+  "description": "MemoryCore: local-first, git-friendly auditable memory core for AI companions & agents — ESSENCE/EVIDENCE dual-plane drill-down, immune audit & sleep consolidation, 78.91% LoCoMo RRF hybrid recall, session-level /persona /model /skill proxy (3739), 10-tool MCP & Bento Studio (3737).",
   "repository": {
     "type": "git",
     "url": "https://github.com/Hatsuki009/memory-core.git"

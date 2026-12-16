@@ -125,7 +125,7 @@ node bin/context-governor.mjs --port 3740 --upstream http://127.0.0.1:3738/v1 --
 显式会话标识优先级（从高到低）：
 
 1. 路径作用域：`/c/<client>/s/<session>/v1/...`、`/c/<client>/v1/...`、`/s/<session>/v1/...`
-2. 请求头：`x-cg-session`、`x-fishmem-session`、`x-memorycore-session`、`x-session-id`、`x-conversation-id`、`x-thread-id`、`x-dsh-session`
+2. 请求头：`x-cg-session`、`x-memorycore-session`、`x-session-id`、`x-conversation-id`、`x-thread-id`、`x-dsh-session`
 3. 请求体：`body.user`
 4. 以上都没有时：自动指纹 `auto-<12hex>`
 
@@ -326,7 +326,7 @@ Point any OpenAI-compatible client at `http://127.0.0.1:3740/v1`. Addresses and 
 Explicit session identifiers are resolved in this order:
 
 1. scoped paths: `/c/<client>/s/<session>/v1/...`, `/c/<client>/v1/...`, `/s/<session>/v1/...`
-2. headers: `x-cg-session`, `x-fishmem-session`, `x-memorycore-session`, `x-session-id`, `x-conversation-id`, `x-thread-id`, `x-dsh-session`
+2. headers: `x-cg-session`, `x-memorycore-session`, `x-session-id`, `x-conversation-id`, `x-thread-id`, `x-dsh-session`
 3. body field: `body.user`
 4. otherwise: automatic fingerprint `auto-<12hex>`
 

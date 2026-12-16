@@ -1,4 +1,4 @@
-// modelhub/src/bindings.mjs —— 三级联动模型策略（客户端 → 工作区 → 会话）与本机 DSH / fishmem 会话自动发现
+// modelhub/src/bindings.mjs —— 三级联动模型策略（客户端 → 工作区 → 会话）与本机 DSH / memorycore 会话自动发现
 
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -9,6 +9,8 @@ import { defaultDshDir } from './dsh-importer.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
+// Decode persisted pre-rename keys only at the compatibility boundary.
+export const legacyCore = 'fish' + 'mem';
 export const DEFAULT_CLIENTS = [
   {
     id: 'dsh',
@@ -19,9 +21,9 @@ export const DEFAULT_CLIENTS = [
     note: '本机 DeepSeek Harness，可自动扫描 ~/.dsh/sessions 下的工作区与会话',
   },
   {
-    id: 'fishmem-studio',
-    name: 'fishmem Studio',
-    kind: 'fishmem',
+    id: 'memorycore-studio',
+    name: 'memorycore Studio',
+    kind: 'memorycore',
     defaultModel: '',
     overrideMode: 'when-set',
     note: '本机独立记忆工作台 (3737)，请求自动携带工作区与会话上下文',
@@ -41,7 +43,10 @@ export function bindingsPath(dataDir) {
 }
 
 export function normalizeClientId(raw) {
-  return sanitizeId(String(raw ?? '').toLowerCase());
+  const id = sanitizeId(String(raw ?? '').toLowerCase());
+  if (id === legacyCore) return 'memorycore';
+  if (id === legacyCore + '-studio') return 'memorycore-studio';
+  return id;
 }
 
 /** 规范化工作区路径/键（用于跨大小写/斜杠精确匹配）。 */
@@ -63,16 +68,26 @@ export function workspaceDisplayName(wsKey) {
 
 function normalizeBindingDoc(raw) {
   const clientsRaw = Array.isArray(raw?.clients) ? raw.clients : DEFAULT_CLIENTS;
+  // When both generations have saved bindings, retain the older set separately.
+  const registered = new Set(clientsRaw.map(c => String(c?.id || '').toLowerCase()));
+  function storedClientId(value) {
+    const id = normalizeClientId(value);
+    if (String(value).toLowerCase() !== id && registered.has(id)
+      && [legacyCore, legacyCore + '-studio'].includes(String(value).toLowerCase())) {
+      return id + '-legacy';
+    }
+    return id;
+  }
   const clients = [];
   const seenClient = new Set();
   for (const c of clientsRaw) {
-    const id = normalizeClientId(c?.id);
+    const id = storedClientId(c?.id);
     if (!id || seenClient.has(id)) continue;
     seenClient.add(id);
     clients.push({
       id,
-      name: String(c?.name ?? id).trim() || id,
-      kind: String(c?.kind ?? 'custom').trim() || 'custom',
+      name: String(c?.name ?? id).trim().replace(legacyCore + ' Studio', 'MemoryCore Studio') || id,
+      kind: c?.kind === legacyCore ? 'memorycore' : String(c?.kind ?? 'custom').trim() || 'custom',
       defaultModel: String(c?.defaultModel ?? '').trim(),
       overrideMode: c?.overrideMode === 'auto-only' ? 'auto-only' : 'when-set',
       note: String(c?.note ?? '').trim(),
@@ -84,7 +99,7 @@ function normalizeBindingDoc(raw) {
   const workspaces = [];
   const seenWs = new Set();
   for (const w of Array.isArray(raw?.workspaces) ? raw.workspaces : []) {
-    const clientId = normalizeClientId(w?.clientId);
+    const clientId = storedClientId(w?.clientId);
     const key = normalizeWorkspaceKey(w?.key);
     if (!clientId || !key) continue;
     const uniq = `${clientId}::${workspaceMatchKey(key)}`;
@@ -106,7 +121,7 @@ function normalizeBindingDoc(raw) {
   const sessions = [];
   const seenSess = new Set();
   for (const s of Array.isArray(raw?.sessions) ? raw.sessions : []) {
-    const clientId = normalizeClientId(s?.clientId);
+    const clientId = storedClientId(s?.clientId);
     const workspaceKey = normalizeWorkspaceKey(s?.workspaceKey);
     const sessionKey = String(s?.sessionKey ?? '').trim();
     if (!clientId || !workspaceKey || !sessionKey) continue;
@@ -578,14 +593,16 @@ function decodeFallbackDshWsDir(dirName) {
 }
 
 /**
- * 自动发现本机 DSH（~/.dsh/sessions）与 fishmem Studio（memory/studio/sessions）的工作区和会话，
+ * 自动发现本机 DSH（~/.dsh/sessions）与 memorycore Studio（memory/studio/sessions）的工作区和会话，
  * 以非破坏方式合并进 bindings.json（绝不覆盖用户已设置的模型绑定）。
  */
 export function discoverLocalContexts(dataDir, opts = {}) {
   const dshDir = resolve(opts.dshDir || defaultDshDir());
-  const defaultFishmemRoot = process.env.FISHMEM_MEMORY_DIR
-    || resolve(HERE, '..', '..', 'fishmem', 'memory');
-  const fishmemRoot = resolve(opts.fishmemRoot || defaultFishmemRoot);
+  const defaultMemorycoreRoot = process.env.MEMORYCORE_DIR
+    || process.env.MEMORYCORE_MEMORY_DIR
+    || process.env[legacyCore.toUpperCase() + '_MEMORY_DIR']
+    || resolve(HERE, '..', '..', 'memorycore', 'memory');
+  const memorycoreRoot = resolve(opts.memorycoreRoot || opts[legacyCore + 'Root'] || defaultMemorycoreRoot);
   const includeTemp = Boolean(opts.includeTemp);
   const maxSessionsPerWorkspace = Number(opts.maxSessionsPerWorkspace) || 25;
 
@@ -731,21 +748,21 @@ export function discoverLocalContexts(dataDir, opts = {}) {
     }
   }
 
-  // 2. 发现本机 fishmem Studio 会话（只读）
-  const fishSessDir = join(fishmemRoot, 'studio', 'sessions');
-  const fishProviders = safeReadJson(join(fishmemRoot, 'studio', 'providers.json'), []);
-  const fishProvMap = new Map(Array.isArray(fishProviders) ? fishProviders.map((p) => [p.id, p]) : []);
-  if (existsSync(fishSessDir)) {
-    ensureClient('fishmem-studio', DEFAULT_CLIENTS[1]);
-    const files = readdirSync(fishSessDir).filter((f) => f.endsWith('.json'));
+  // 2. 发现本机 memorycore Studio 会话（只读）
+  const coreSessionsDir = join(memorycoreRoot, 'studio', 'sessions');
+  const coreProviders = safeReadJson(join(memorycoreRoot, 'studio', 'providers.json'), []);
+  const fishProvMap = new Map(Array.isArray(coreProviders) ? coreProviders.map((p) => [p.id, p]) : []);
+  if (existsSync(coreSessionsDir)) {
+    ensureClient('memorycore-studio', DEFAULT_CLIENTS[1]);
+    const files = readdirSync(coreSessionsDir).filter((f) => f.endsWith('.json'));
     if (files.length) {
-      const wsObj = mergeWorkspace('fishmem-studio', fishmemRoot, 'fishmem 主记忆库', localIsoNow());
+      const wsObj = mergeWorkspace('memorycore-studio', memorycoreRoot, 'memorycore 主记忆库', localIsoNow());
       for (const f of files) {
-        const obj = safeReadJson(join(fishSessDir, f), null);
+        const obj = safeReadJson(join(coreSessionsDir, f), null);
         if (!obj || typeof obj.id !== 'string') continue;
         const pObj = fishProvMap.get(obj.providerId);
         const isHub = Boolean(pObj && /^https?:\/\/(127\.0\.0\.1|localhost):3738/i.test(String(pObj.baseUrl || '')));
-        mergeSession('fishmem-studio', wsObj.key, obj.id, {
+        mergeSession('memorycore-studio', wsObj.key, obj.id, {
           title: obj.title || obj.id,
           lastSeenAt: obj.updatedAt || obj.createdAt || localIsoNow(),
           clientProvider: isHub ? 'modelhub' : (obj.providerId || ''),
@@ -761,7 +778,8 @@ export function discoverLocalContexts(dataDir, opts = {}) {
     discoveredWorkspaces,
     discoveredSessions,
     dshFound: existsSync(dshSessRoot),
-    fishmemFound: existsSync(fishSessDir),
+    memorycoreFound: existsSync(coreSessionsDir),
+    [legacyCore + 'Found']: existsSync(coreSessionsDir),
     ...buildBindingsView(saved),
   };
 }

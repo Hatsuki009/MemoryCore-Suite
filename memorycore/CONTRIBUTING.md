@@ -1,6 +1,6 @@
 # Contributing to MemoryCore
 
-感谢你对 **MemoryCore**（原 `memorycore-memorycore`）的兴趣！欢迎提交 Bug 报告、评测复现结果或 PR。
+感谢你对 **MemoryCore**的兴趣！欢迎提交 Bug 报告、评测复现结果或 PR。
 
 ## 分支规范
 

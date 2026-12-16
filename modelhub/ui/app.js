@@ -1142,7 +1142,7 @@ function renderBindings() {
 
   const cListEl = $('#bind-clients-list');
   if (!clients.length) {
-    cListEl.innerHTML = '<div class="empty-state">暂无客户端，点右上角「+ 新增」或点击「扫描本机 DSH / fishmem 会话」。</div>';
+    cListEl.innerHTML = '<div class="empty-state">暂无客户端，点右上角「+ 新增」或点击「扫描本机 DSH / memorycore 会话」。</div>';
   } else {
     cListEl.innerHTML = clients.map((c) => {
       const selected = c.id === state.selectedClientId;
@@ -1238,7 +1238,7 @@ function renderBindings() {
   if (!activeClient) {
     wsListEl.innerHTML = '<div class="empty-state">请先在左侧选择客户端</div>';
   } else if (!wsFiltered.length) {
-    wsListEl.innerHTML = '<div class="empty-state">暂无工作区。点击上方「🔄 扫描本机 DSH / fishmem 会话」或右上角「+ 新增」。</div>';
+    wsListEl.innerHTML = '<div class="empty-state">暂无工作区。点击上方「🔄 扫描本机 DSH / memorycore 会话」或右上角「+ 新增」。</div>';
   } else {
     const clientDefaultLabel = activeClient.defaultModel
       ? `继承客户端（${activeClient.defaultModel}）`
@@ -1628,9 +1628,9 @@ function renderConnect() {
       code: `# PowerShell\n$env:ANTHROPIC_BASE_URL="${anthBase}"\n$env:ANTHROPIC_AUTH_TOKEN="mh-claude-code"\nclaude --model ${firstAlias}\n\n# Bash / Zsh\nANTHROPIC_BASE_URL=${anthBase} ANTHROPIC_AUTH_TOKEN=mh-claude-code claude --model ${firstAlias}`,
     },
     {
-      title: 'fishmem Studio（http://127.0.0.1:3737）',
-      desc: '直接作为单个 OpenAI 兼容 Provider 接入，或点击 fishmem Studio 内的「一键接入 ModelHub」。',
-      code: `Base URL: ${gw}\nAPI Key:  mh-fishmem-studio\n对话模型:  ${firstAlias}\n抽取模型:  extract-cheap`,
+      title: 'memorycore Studio（http://127.0.0.1:3737）',
+      desc: '直接作为单个 OpenAI 兼容 Provider 接入，也可以在 MemoryCore Studio 首页访问本机管理台。',
+      code: `Base URL: ${gw}\nAPI Key:  mh-memorycore-studio\n对话模型:  ${firstAlias}\n抽取模型:  extract-cheap`,
     },
     {
       title: 'Cursor / OpenAI 兼容 IDE',

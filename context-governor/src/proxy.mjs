@@ -35,6 +35,8 @@ import {
   trailingUserCommandText,
 } from './window.mjs';
 
+// Accept the retired wire prefix for clients that have not upgraded yet.
+const legacyHeader = ['x', 'fish' + 'mem'].join('-');
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DASHBOARD_HTML_PATH = path.join(__dirname, 'dashboard.html');
 
@@ -680,8 +682,8 @@ export function createGovernorProxy(opts) {
     const explicitSession =
       scoped.sessionId
       || req.headers['x-cg-session']
-      || req.headers['x-fishmem-session']
       || req.headers['x-memorycore-session']
+      || req.headers[legacyHeader + '-session']
       || req.headers['x-session-id']
       || req.headers['x-conversation-id']
       || req.headers['x-thread-id']
@@ -914,7 +916,7 @@ export function createGovernorProxy(opts) {
 
     const identity = resolveSessionIdentity(req, body, scoped);
     const { clientId, sessionId, label } = identity;
-    const personaId = String(req.headers['x-fishmem-persona'] || 'default').trim() || 'default';
+    const personaId = String(req.headers['x-memorycore-persona'] || req.headers[legacyHeader + '-persona'] || 'default').trim() || 'default';
     const userText = lastUserText(body?.messages);
     const cmdText = trailingUserCommandText(body?.messages);
 

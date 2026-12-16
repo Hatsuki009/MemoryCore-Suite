@@ -1,12 +1,12 @@
 import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { initMemory } from './fishmem/src/init.mjs';
-import { createMemoryProxy } from './fishmem/src/proxy.mjs';
-import { PROXY_UPSTREAM_PRESETS } from './fishmem/src/proxy-upstream.mjs';
-import { createStudioServer } from './fishmem/src/studio.mjs';
+import { initMemory } from './memorycore/src/init.mjs';
+import { createMemoryProxy } from './memorycore/src/proxy.mjs';
+import { PROXY_UPSTREAM_PRESETS } from './memorycore/src/proxy-upstream.mjs';
+import { createStudioServer } from './memorycore/src/studio.mjs';
 
 const host = '127.0.0.1';
-const defaultRoot = fileURLToPath(new URL('./fishmem/memory', import.meta.url));
+const defaultRoot = fileURLToPath(new URL('./memorycore/memory', import.meta.url));
 
 export async function startSuite({ port = 3737, root = defaultRoot, upstream } = {}) {
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('无效的 Studio 端口');

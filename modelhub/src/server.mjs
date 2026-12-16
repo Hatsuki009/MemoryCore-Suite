@@ -41,6 +41,7 @@ import {
   deleteSession,
   deleteWorkspace,
   discoverLocalContexts,
+  legacyCore,
   loadBindings,
   pullClientModelsToBindings,
   resolveEffectiveBinding,
@@ -769,7 +770,7 @@ export function createModelHubServer(opts = {}) {
         const body = await readJsonBody(req);
         const result = discoverLocalContexts(dataDir, {
           dshDir: body?.dshDir || undefined,
-          fishmemRoot: body?.fishmemRoot || undefined,
+          memorycoreRoot: body?.memorycoreRoot || body?.[legacyCore + 'Root'] || undefined,
           includeTemp: Boolean(body?.includeTemp),
           maxSessionsPerWorkspace: body?.maxSessionsPerWorkspace,
         });

@@ -54,7 +54,7 @@ export const COMPONENTS = Object.freeze([
     name: 'memory-core',
     role: '基础记忆核心（海马体）',
     whenNeeded: '必装基础内核：长期记忆、原话溯源、Studio 控制台（3737）与透明反代（3739）。',
-    dirs: ['memory-core', 'memorycore', 'fishmem'],
+    dirs: ['memorycore', 'memory-core'],
     ports: [3737, 3739],
     repo: 'https://github.com/Hatsuki009/memory-core',
     repoState: 'published',
