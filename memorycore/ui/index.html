@@ -648,6 +648,19 @@
           <div id="projectLinks" style="display:flex;gap:10px;flex-wrap:wrap">正在检查本机服务…</div>
         </div>
 
+        <div class="bento-card">
+          <div class="bento-head">
+            <div class="bento-title">🛠️ 本机服务控制 <span class="muted">（由当前 Studio 执行）</span></div>
+            <div class="row-ops">
+              <button class="btn btn-primary btn-sm" id="btnServicesStartAll">全部启动</button>
+              <button class="btn btn-sm" id="btnServicesRestartAll">全部重启</button>
+              <button class="btn btn-sm" id="btnServicesStopAll">全部停止</button>
+              <button class="btn btn-sm" id="btnServicesRefresh">刷新</button>
+            </div>
+          </div>
+          <div id="serviceControlList" class="muted">正在检查本机服务…</div>
+        </div>
+
         <!-- 第二排：跨端会话双开关 + 当前角色习惯层 -->
         <div class="bento-2col">
           <div class="bento-card">
@@ -991,9 +1004,10 @@ function toast(msg, err) {
 }
 
 async function api(url, opts = {}) {
-  const r = await fetch(url, { headers: { 'content-type': 'application/json', ...(opts.headers || {}) }, ...opts });
+  const { headers = {}, ...fetchOpts } = opts;
+  const r = await fetch(url, { ...fetchOpts, headers: { 'content-type': 'application/json', ...headers } });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok || j.ok === false) throw new Error(j.error || `HTTP ${r.status}`);
+  if (!r.ok || j.ok === false) throw new Error(j.error || j.message || `HTTP ${r.status}`);
   return j;
 }
 
@@ -1076,7 +1090,13 @@ async function loadAll() {
   $('defInject').setAttribute('aria-checked', String(defs.defaultInject !== false));
 
   renderHome();
-  await loadEcosystem();
+  await Promise.all([
+    loadEcosystem(),
+    loadServices().catch((err) => {
+      const box = $('serviceControlList');
+      if (box) box.textContent = `服务状态读取失败：${err.message}`;
+    }),
+  ]);
 }
 
 function renderHome() {
@@ -1730,6 +1750,73 @@ $('sleepPersonaSel').onchange = () => renderImmuneSleepPage(false);
 
 // ==================== 生态与快捷安装 ====================
 let ecoCache = null;
+let serviceCache = null;
+
+async function loadServices() {
+  serviceCache = await api('/api/services');
+  renderServices();
+}
+
+function serviceConfirmText(id, action) {
+  const label = serviceCache?.services?.find((item) => item.id === id)?.name || id;
+  return action === 'stop' ? `确定停止 ${label}？` : `确定重启 ${label}？`;
+}
+
+async function executeServiceAction(url, label, confirmText = '') {
+  if (confirmText && !confirm(confirmText)) return;
+  const box = $('serviceControlList');
+  const buttons = box ? [...box.querySelectorAll('button'), $('btnServicesStartAll'), $('btnServicesRestartAll'), $('btnServicesStopAll'), $('btnServicesRefresh')].filter(Boolean) : [];
+  buttons.forEach((button) => { button.disabled = true; });
+  try {
+    await api(url, { method: 'POST', headers: { 'x-memorycore-control': '1' } });
+    toast(`${label}完成`);
+  } catch (err) {
+    toast(err.message, true);
+  } finally {
+    buttons.forEach((button) => { button.disabled = false; });
+    await loadServices().catch(() => {});
+  }
+}
+
+function renderServices() {
+  const box = $('serviceControlList');
+  if (!box || !serviceCache) return;
+  const services = serviceCache.services || [];
+  box.className = '';
+  box.innerHTML = services.map((service) => {
+    const state = service.running ? `运行中 · PID ${service.pid}` : '已停止';
+    const stateColor = service.running ? '#10b981' : 'var(--muted)';
+    const actions = [];
+    if (!service.running) {
+      actions.push(`<button class="btn btn-primary btn-sm" data-service-act="start" data-service-id="${esc(service.id)}">启动</button>`);
+    } else if (!service.self) {
+      actions.push(`<button class="btn btn-sm" data-service-act="restart" data-service-id="${esc(service.id)}">重启</button>`);
+      actions.push(`<button class="btn btn-sm" data-service-act="stop" data-service-id="${esc(service.id)}">停止</button>`);
+    } else {
+      actions.push('<span class="pill">当前 Studio</span>');
+    }
+    return `<div class="row-item">
+      <div class="row-main">
+        <div class="row-title">${esc(service.name)} <span class="pill" style="color:${stateColor};">${esc(state)}</span></div>
+        <div class="row-sub mono">127.0.0.1:${service.port}</div>
+      </div>
+      <div class="row-ops">${actions.join('')}</div>
+    </div>`;
+  }).join('');
+  box.querySelectorAll('[data-service-act]').forEach((button) => {
+    button.onclick = () => {
+      const id = button.dataset.serviceId;
+      const action = button.dataset.serviceAct;
+      const confirmText = action === 'start' ? '' : serviceConfirmText(id, action);
+      executeServiceAction(
+        `/api/services/${encodeURIComponent(id)}/${action}`,
+        `${action} ${id}`,
+        confirmText,
+      );
+    };
+  });
+}
+
 async function loadEcosystem() {
   ecoCache = await api('/api/ecosystem');
   renderEcosystem();
@@ -1830,6 +1917,10 @@ function renderEcosystem() {
   });
 }
 $('btnEcoRefresh').onclick = () => loadEcosystem().then(() => toast('生态状态已刷新')).catch((e) => toast(e.message, true));
+$('btnServicesStartAll').onclick = () => executeServiceAction('/api/services/start-all', '全部启动');
+$('btnServicesRestartAll').onclick = () => executeServiceAction('/api/services/restart-all', '全部重启', '确定重启全部服务？当前 Studio 会被保护跳过。');
+$('btnServicesStopAll').onclick = () => executeServiceAction('/api/services/stop-all', '全部停止', '确定停止全部服务？当前 Studio 会被保护跳过。');
+$('btnServicesRefresh').onclick = () => loadServices().then(() => toast('服务状态已刷新')).catch((e) => toast(e.message, true));
 if ($('btnEcoRefreshTop')) $('btnEcoRefreshTop').onclick = () => loadEcosystem().then(() => toast('部署引导状态已刷新')).catch((e) => toast(e.message, true));
 
 $('btnEcoReload').onclick = $('btnEcoRefresh').onclick;

@@ -32,6 +32,7 @@ import { KINDS, loadLibrary, markDead, writeNode } from './store.mjs';
 import { handleOrganHttp } from './organ-http.mjs';
 import { handleExtensionHub } from './extension-hub.mjs';
 import { executeEcosystemAction, listEcosystem, planGithubAction } from './ecosystem.mjs';
+import { createSuiteServiceController } from './service-control.mjs';
 import { mergeMcpConfigFile, renderClientConfig } from './connect.mjs';
 import { getTraceById, listTraces } from './trace.mjs';
 import {
@@ -649,6 +650,7 @@ export function createStudioServer(opts = {}) {
   const fetchFn = typeof opts.fetchFn === 'function' ? opts.fetchFn : globalThis.fetch;
   const getProxyStatus = typeof opts.getProxyStatus === 'function' ? opts.getProxyStatus : null;
   const setProxyUpstream = typeof opts.setProxyUpstream === 'function' ? opts.setProxyUpstream : null;
+  const serviceControl = opts.serviceControl || createSuiteServiceController();
   const overrideWatchDirs = Array.isArray(opts.watchDirs) ? opts.watchDirs : null;
   const enableBgSync = opts.autoSync !== false;
   const startedAt = Date.now();
@@ -760,6 +762,22 @@ export function createStudioServer(opts = {}) {
     };
   }
 
+  function controlRequestAllowed(req) {
+    if (String(req.headers['x-memorycore-control'] || '') !== '1') return false;
+    const origin = req.headers.origin;
+    if (!origin) return true;
+    try {
+      const parsedOrigin = new URL(origin);
+      const addr = server.address();
+      const actualPort = typeof addr === 'object' && addr ? addr.port : port;
+      const originPort = Number(parsedOrigin.port || (parsedOrigin.protocol === 'https:' ? 443 : 80));
+      return (parsedOrigin.hostname === '127.0.0.1' || parsedOrigin.hostname === 'localhost')
+        && originPort === actualPort;
+    } catch {
+      return false;
+    }
+  }
+
   const server = createServer(async (req, res) => {
     try {
       const url = new URL(req.url || '/', `http://${host}`);
@@ -796,6 +814,38 @@ export function createStudioServer(opts = {}) {
           uptimeSec: Math.floor((Date.now() - startedAt) / 1000),
           root,
         });
+        return;
+      }
+
+      if (method === 'GET' && pathname === '/api/services') {
+        const result = await serviceControl.listStatus({ protectedPid: process.pid });
+        sendJson(res, 200, result);
+        return;
+      }
+
+      if (method === 'POST' && /^\/api\/services\/(start-all|stop-all|restart-all)$/.test(pathname)) {
+        if (!controlRequestAllowed(req)) {
+          sendJson(res, 403, { ok: false, error: 'Control request header or origin rejected' });
+          return;
+        }
+        const action = pathname.split('/').pop();
+        const result = await serviceControl.run(action, null, { protectedPid: process.pid });
+        sendJson(res, result.ok ? 200 : 409, result);
+        return;
+      }
+
+      const serviceMatch = method === 'POST'
+        ? pathname.match(/^\/api\/services\/([a-z0-9-]+)\/(start|stop|restart)$/)
+        : null;
+      if (serviceMatch) {
+        if (!controlRequestAllowed(req)) {
+          sendJson(res, 403, { ok: false, error: 'Control request header or origin rejected' });
+          return;
+        }
+        const [, id, action] = serviceMatch;
+        const result = await serviceControl.run(action, id, { protectedPid: process.pid });
+        const status = result.ok ? 200 : result.state === 'unknown_service' ? 404 : 409;
+        sendJson(res, status, result);
         return;
       }
 

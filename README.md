@@ -16,11 +16,22 @@
 | `npm start -w context-governor` | 按需开启上下文治理与看板，默认上游为 3738 |
 | `npm start -w strategy-router` | 按需开启策略工作台，默认模型路径经过 3740 |
 | `npm start -w channel-organ` | 按需开启通道服务，先配置 im-gateway/config.json，避免同一账号被两套进程接管 |
+| `npm run service -- status` | 只读查看本机服务与监听 PID；命令完成后退出 |
+| `npm run service -- start <id>` / `stop <id>` / `restart <id>` | 一次性启停指定服务；完成即退出，不新增控制端口 |
+| `npm run service -- start-all` / `stop-all` / `restart-all` | 一次性按依赖顺序处理全部本机服务 |
 | `npm test`、`npm run typecheck` | 依次验收全部工作区与跨项目契约，运行各包已提供的类型或静态检查 |
 
 共端口模式只绑定回环地址。默认一个 3737 提供 Studio、`/api/v1/organ/*`、`/v1/*` 与 Responses 的 `/persona` 指令。新库上游默认是本机 Magpie 3425，优先采用显式 `MEMORYCORE_UPSTREAM`，再读取库内的代理配置。Studio 自动扫描和自动蒸馏默认关闭。情感和资料库通过 Studio「接入与组件」挂载到当前记忆库，均无需独立监听。
 
 `MEMORYCORE_PORT` 指定共用端口，`MEMORYCORE_DIR` 指定记忆库。新库默认在本仓库的 `memorycore/memory`。本地入口页按交接环境默认端口跳转。自定义端口时使用启动输出的 Studio 地址。两个服务实例应使用各自的库。接管原有库前先备份并结束旧实例的写入。
+
+## 本机服务控制
+
+日常服务状态与启停位于运行中的 3737 Studio「控制首页」。`入口.html` 是静态入口，只保留直接跳转和离线提示；Studio 离线时在 `MemoryCore-Suite` 目录运行 `npm run service -- start memorycore`。`npm run service` 是一次性 CLI，完成后退出，不监听 3736，也不需要旧常驻控制命令。
+
+服务 ID 为 `memorycore`、`modelhub`、`context-governor`、`codex-adapter`、`strategy-router`、`channel-organ`。启动和停止前都会核对监听端口对应进程的命令行身份；身份无法确认或端口被其他程序占用时拒绝操作。Studio 页面保护当前 Studio 自身进程，禁止在页内停止或重启它，避免自终止。控制写请求要求同源页面与 `x-memorycore-control: 1` 请求头。
+
+当前服务定义仍指向本机既有安装路径，生产切流前不改变其启停目标；只读隔离测试使用独立临时服务定义，不触碰真实服务。
 
 ## 模型兼容
 

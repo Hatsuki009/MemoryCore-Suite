@@ -15,6 +15,7 @@
   ],
   "scripts": {
     "start": "node suite.mjs",
+    "service": "node bin/suite-control.mjs",
     "start:legacy": "node memorycore/bin/mem-ui.mjs",
     "test": "npm test --workspaces && node --test test/*.test.mjs",
     "typecheck": "npm run typecheck --workspaces --if-present",
