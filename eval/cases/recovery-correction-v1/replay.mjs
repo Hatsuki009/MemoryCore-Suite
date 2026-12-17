@@ -86,6 +86,7 @@ function parseArgs(argv) {
       case '--mode': out.mode = getVal(); break;
       case '--suite-code': out.suiteCode = getVal(); break;
       case '--old-code': out.oldCode = getVal(); break;
+      case '--supplement': out.supplement = true; break;
       case '--suite-commit': out.suiteCommit = getVal(); break;
       case '--old-commit': out.oldCommit = getVal(); break;
       case '--initial-snapshot': out.snapshot = getVal(); break;
@@ -244,7 +245,7 @@ function missingKeypoints(text, points) {
 
 async function fetchJson(url, options = {}) {
   const timeout = options.timeout ?? 10_000;
-  const headers = { ...(options.headers || {}) };
+  const headers = { connection: 'close', ...(options.headers || {}) };
   let body;
   if (options.json !== undefined) {
     headers['content-type'] = 'application/json';
@@ -1593,6 +1594,31 @@ async function runLiveReplay(plan, baseReport) {
         groups,
       });
     }
+    if (plan.opts.supplement) {
+      const { runSupplement } = await import('./lib/supplement.mjs');
+      report.supplement = {};
+      for (const group of ['old', 'suite']) {
+        const name = group + '-core';
+        const spec = specs.find(item => item.name === name);
+        const original = services.find(item => item.name === name);
+        const restart = async () => {
+          const stopped = await terminateOwnedProcess({
+            child: original.child, scriptAbs: original.script, identityAtStart: original.identityAtStart,
+          });
+          if (stopped.action !== 'terminated') throw new Error(name + ': ' + stopped.action);
+          for (const port of spec.expectedPorts) await waitFor(() => isPortFree(port), 4000, 150);
+          original.name += '-before-restart';
+          const next = spawnService(spec);
+          services.push(next);
+          await bringUpService(plan, next);
+          report.services.push(await verifySpawnedService(next, spec));
+          await verifyEndpoints(plan);
+          return { before: original.pid, after: next.pid };
+        };
+        report.supplement[group] = {};
+        await runSupplement(groupTarget(plan, group), mock, restart, report.supplement[group]);
+      }
+    }
     const passedCases = report.cases.filter((item) => item.pass).length;
     const failedCases = report.cases.length - passedCases;
     report.summary = {
@@ -1603,7 +1629,8 @@ async function runLiveReplay(plan, baseReport) {
         old: report.cases.filter((item) => item.groups.old?.pass).length,
         suite: report.cases.filter((item) => item.groups.suite?.pass).length,
       },
-      allCasesPassed: report.cases.length > 0 && failedCases === 0,
+      allCasesPassed: report.cases.length > 0 && failedCases === 0
+        && Object.values(report.supplement || {}).every(result => result.pass),
       mockRequestsToConfiguredUpstream: mock.captures.length,
       realModelCallsMade: 0,
     };

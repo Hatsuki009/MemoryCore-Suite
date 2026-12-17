@@ -5,7 +5,6 @@
 import { createHash } from 'node:crypto';
 import { execFileSync, execSync } from 'node:child_process';
 import {
-  cpSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -75,20 +74,117 @@ function sha256File(file) {
   return createHash('sha256').update(readFileSync(file)).digest('hex');
 }
 
-function git(argsList, opts = {}) {
-  return execFileSync('git', ['-C', suiteRepo, ...argsList], {
-    encoding: 'utf8',
+function listGitTree(commit) {
+  const raw = execFileSync('git', ['-C', suiteRepo, 'ls-tree', '-r', '-z', '--full-tree', commit], {
     timeout: 120_000,
-    ...opts,
+    maxBuffer: 256 * 1024 * 1024,
+  });
+  return raw.toString('utf8').split('\0').filter(Boolean).map((line) => {
+    const tab = line.indexOf('\t');
+    const [mode, type, object] = line.slice(0, tab).split(' ');
+    return { mode, type, object, path: line.slice(tab + 1) };
   });
 }
 
-function archiveTo(commit, dest) {
-  const tar = join(outDir, `${commit.slice(0, 8)}.tar`);
+function gitBlobSha1(buffer) {
+  return createHash('sha1')
+    .update(`blob ${buffer.length}\0`)
+    .update(buffer)
+    .digest('hex');
+}
+
+function collectMaterializedFiles(root, rel = '') {
+  const files = [];
+  const from = rel ? join(root, rel) : root;
+  for (const entry of readdirSync(from, { withFileTypes: true })) {
+    const nextRel = rel ? `${rel}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) {
+      files.push(...collectMaterializedFiles(root, nextRel));
+    } else {
+      files.push(nextRel);
+    }
+  }
+  return files;
+}
+
+function verifyGitTree(commit, dest, templatePaths) {
+  const entries = listGitTree(commit);
+  if (entries.some((entry) => entry.type !== 'blob')) {
+    throw new Error(`固定树 ${commit} 含非普通文件条目，拒绝继续校验`);
+  }
+  const expected = new Map(entries.map((entry) => [entry.path, entry.object]));
+  const actualPaths = collectMaterializedFiles(dest);
+  const actualSet = new Set(actualPaths);
+  const missingPaths = entries.map((entry) => entry.path).filter((path) => !actualSet.has(path));
+  const extraPaths = actualPaths.filter((path) => !expected.has(path));
+  const contentMismatches = [];
+  let verifiedPaths = 0;
+  for (const entry of entries) {
+    if (!actualSet.has(entry.path)) continue;
+    const buffer = readFileSync(join(dest, ...entry.path.split('/')));
+    const actualObject = gitBlobSha1(buffer);
+    if (actualObject !== entry.object) {
+      contentMismatches.push({
+        path: entry.path,
+        expectedGitBlobSha1: entry.object,
+        actualGitBlobSha1: actualObject,
+      });
+      continue;
+    }
+    verifiedPaths += 1;
+  }
+  const templateFingerprints = {};
+  for (const relPath of templatePaths) {
+    const expectedObject = expected.get(relPath) || null;
+    const abs = join(dest, ...relPath.split('/'));
+    const present = existsSync(abs);
+    templateFingerprints[relPath] = {
+      present,
+      expectedGitBlobSha1: expectedObject,
+      sha256: present ? sha256File(abs) : null,
+      matchesGitTree: present && gitBlobSha1(readFileSync(abs)) === expectedObject,
+    };
+  }
+  const treeComplete = expected.size === entries.length
+    && missingPaths.length === 0
+    && extraPaths.length === 0
+    && contentMismatches.length === 0
+    && verifiedPaths === entries.length;
+  const templatesComplete = templatePaths.every((relPath) => templateFingerprints[relPath]?.matchesGitTree === true);
+  return {
+    commit,
+    method: 'git-read-tree+checkout-index (独立 GIT_INDEX_FILE)',
+    expectedPaths: entries.length,
+    actualPaths: actualPaths.length,
+    verifiedPaths,
+    missingPaths,
+    extraPaths,
+    contentMismatches,
+    treeComplete,
+    templatePaths: [...templatePaths],
+    templateFingerprints,
+    templatesComplete,
+    verifiedBeforeDependencies: true,
+  };
+}
+
+function checkoutGitTree(commit, dest) {
   mkdirSync(dest, { recursive: true });
-  git(['archive', '--format=tar', `--output=${tar}`, commit]);
-  execFileSync('tar', ['-xf', tar, '-C', dest], { timeout: 120_000 });
-  rmSync(tar, { force: true });
+  const tempIndex = join(outDir, `.git-index-${commit.slice(0, 8)}-${process.pid}-${Date.now()}`);
+  rmSync(tempIndex, { force: true });
+  const env = { ...process.env, GIT_INDEX_FILE: tempIndex };
+  const byteExactGit = (...argsList) => execFileSync(
+    'git',
+    ['-c', 'core.autocrlf=false', '-c', 'core.eol=lf', '-c', 'core.safecrlf=false', '-C', suiteRepo, ...argsList],
+    { encoding: 'utf8', timeout: 120_000, maxBuffer: 256 * 1024 * 1024, env },
+  );
+  try {
+    byteExactGit('read-tree', commit);
+    const prefix = `${resolve(dest).replace(/\\/g, '/').replace(/\/+$/, '')}/`;
+    byteExactGit('checkout-index', '--all', `--prefix=${prefix}`);
+  } finally {
+    rmSync(tempIndex, { force: true });
+  }
 }
 
 function installMinimalDeps(cwd) {
@@ -117,8 +213,38 @@ if (patchSha.toLowerCase() !== VERSIONS.old.patchSha256.toLowerCase()) {
 
 const oldDir = join(outDir, 'old-src');
 const suiteDir = join(outDir, 'suite-src');
-archiveTo(oldCommit, oldDir);
-archiveTo(suiteCommit, suiteDir);
+const suiteIndexPath = join(suiteRepo, '.git', 'index');
+const sourceIndexBefore = existsSync(suiteIndexPath) ? sha256File(suiteIndexPath) : null;
+
+try {
+  checkoutGitTree(oldCommit, oldDir);
+  checkoutGitTree(suiteCommit, suiteDir);
+} catch (error) {
+  process.stderr.write(`固定 Git 树物化失败：${error?.message ?? error}\n`);
+  process.exit(1);
+}
+const sourceIndexAfter = existsSync(suiteIndexPath) ? sha256File(suiteIndexPath) : null;
+const oldPaths = verifyGitTree(oldCommit, oldDir, [
+  'fishmem/memory.example/.gitignore',
+  'fishmem/memory.example/00-永久.md',
+  'fishmem/memory.example/logs/.gitkeep',
+  'fishmem/memory.example/work/current-task.md',
+]);
+const suitePaths = verifyGitTree(suiteCommit, suiteDir, [
+  'memorycore/memory.example/.gitignore',
+  'memorycore/memory.example/00-永久.md',
+  'memorycore/memory.example/logs/.gitkeep',
+  'memorycore/memory.example/work/current-task.md',
+  '入口.html',
+]);
+if (!oldPaths.treeComplete || !suitePaths.treeComplete) {
+  process.stderr.write(`固定 Git 树逐文件校验失败：old=${oldPaths.treeComplete} suite=${suitePaths.treeComplete}\n`);
+  process.exit(1);
+}
+if (!oldPaths.templatesComplete || !suitePaths.templatesComplete) {
+  process.stderr.write('模板路径或指纹校验失败，拒绝继续初始化\n');
+  process.exit(1);
+}
 
 // 旧版补丁：两条默认地址由 3739 改为 3737（与当前磁盘旧源码口径一致）。
 execFileSync('git', ['apply', '--whitespace=nowarn', patchPath], {
@@ -154,6 +280,11 @@ const checks = {
     && (previous ? suiteBinText.includes(expectedUrl) : suiteBinText.includes('|| DEFAULT_ASSEMBLE_URL')),
   oldSegmentit: existsSync(join(oldDir, VERSIONS.old.memoryCoreSubdir, 'node_modules/segmentit')),
   suiteSegmentit: existsSync(join(suiteDir, 'node_modules/segmentit')),
+  oldGitTreeVerified: oldPaths.treeComplete,
+  suiteGitTreeVerified: suitePaths.treeComplete,
+  oldTemplatesVerified: oldPaths.templatesComplete,
+  suiteTemplatesVerified: suitePaths.templatesComplete,
+  sourceIndexUnchanged: sourceIndexBefore === sourceIndexAfter,
 };
 const ok = Object.values(checks).every(Boolean);
 const record = {
@@ -171,6 +302,14 @@ const record = {
   suite: {
     candidateCommit: suiteCommit,
     codePath: suiteDir,
+  },
+  materialization: {
+    encoding: 'utf8-git-tree',
+    sourceIndexUnchanged: sourceIndexBefore === sourceIndexAfter,
+    sourceIndexBeforeSha256: sourceIndexBefore,
+    sourceIndexAfterSha256: sourceIndexAfter,
+    old: oldPaths,
+    suite: suitePaths,
   },
   checks,
   dependencyInstall: { old: oldDeps, suite: suiteDeps },
