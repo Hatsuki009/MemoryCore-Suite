@@ -1775,7 +1775,20 @@ async function updateSnowLuma(start = false) {
     const result = await api('/api/snowluma', {
       method: start ? 'POST' : 'GET', headers: { 'x-memorycore-control': '1' },
     });
-    $('snowWeb').hidden = !result.web;
+    const classic = [3000, 3001, 5099, 3100].every(port => result.listening.includes(port)) &&
+      ![3010, 3011, 5101].some(port => result.listening.includes(port));
+    $('snowWeb').href = classic ? 'http://127.0.0.1:5099/' : 'http://127.0.0.1:5101/';
+    $('snowWeb').hidden = !classic && !result.web;
+    if (classic) {
+      button.textContent = 'SnowLuma · qq-bridge';
+      const consoleLink = document.createElement('a');
+      consoleLink.href = 'http://127.0.0.1:3100/';
+      consoleLink.target = '_blank';
+      consoleLink.rel = 'noopener noreferrer';
+      consoleLink.textContent = '打开旧桥控制台';
+      label.replaceChildren('WebUI 5099 · HTTP 3000 · WS 3001 · ', consoleLink);
+      return;
+    }
     const online = result.online ?? (result.web && result.gateway && result.bridge === '网关 WS 在线' &&
       result.listening.includes(3010) && result.listening.includes(3011));
     button.disabled = !!result.blocked || online || (!result.guarded && result.web && result.gateway);
