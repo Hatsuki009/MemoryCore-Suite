@@ -313,7 +313,7 @@ export function createSuiteServiceController(options = {}) {
     try {
       child = spawnProcess(service.command, service.args, {
         cwd: service.cwd,
-        detached: service.id !== 'channel-organ' || process.platform !== 'win32',
+        detached: true,
         stdio: 'ignore',
         windowsHide: true,
       });

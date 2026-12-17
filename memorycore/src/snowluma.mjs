@@ -44,7 +44,7 @@ async function launch(dir, guarded) {
     await promisify(execFile)(node, ['guard.mjs', '--once'], options);
     return;
   }
-  const child = spawn(node, ['index.mjs'], { ...options, detached: process.platform !== 'win32', stdio: 'ignore' });
+  const child = spawn(node, ['index.mjs'], { ...options, detached: true, stdio: 'ignore' });
   await once(child, 'spawn');
   child.unref();
   return child;

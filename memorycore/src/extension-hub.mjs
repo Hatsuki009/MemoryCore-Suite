@@ -136,7 +136,7 @@ export async function handleExtensionHub(req, res, ctx) {
     }
     const child = spawn(process.execPath, [binPath], {
       cwd: DEFAULT_IM_GATEWAY_DIR,
-      detached: process.platform !== 'win32',
+      detached: true,
       stdio: 'ignore',
       windowsHide: true,
     });

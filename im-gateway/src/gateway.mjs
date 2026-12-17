@@ -625,6 +625,9 @@ export function createImGateway(opts) {
           channelType: enriched.channelType,
           text: enriched.text,
           memoryContext: memorySnippet,
+          onProgress: enriched.channelType === 'dm'
+            ? async (message) => { await sendReply(enriched.replyContext, message); }
+            : undefined,
           onApprovalPrompt: async (prompt) => {
             await sendReply(enriched.replyContext, prompt);
           },

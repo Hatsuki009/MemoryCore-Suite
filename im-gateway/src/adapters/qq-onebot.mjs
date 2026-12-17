@@ -193,12 +193,17 @@ export function createQqOneBotAdapter(opts) {
       method: 'POST',
       headers: httpHeaders(),
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(apiTimeoutMs),
     });
     if (!res.ok) {
       const txt = await res.text().catch(() => '');
       throw new Error(`OneBot 发送失败：HTTP ${res.status} ${txt.slice(0, 140)}`);
     }
-    return await res.json().catch(() => ({ ok: true }));
+    const result = await res.json();
+    if (result?.status === 'failed' || (result?.retcode != null && Number(result.retcode) !== 0)) {
+      throw new Error(`OneBot 发送失败，返回码 ${Number(result.retcode)}`);
+    }
+    return result;
   }
 
   function scheduleReconnect() {

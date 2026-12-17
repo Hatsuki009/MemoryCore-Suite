@@ -280,7 +280,9 @@ export function createDshEngine(opts) {
   const fetchFn = opts.fetchFn ?? fetch;
   const WebSocketCtor = opts.WebSocketCtor ?? globalThis.WebSocket;
   const logger = opts.logger ?? console;
-  const turnTimeoutMs = Math.max(10_000, Number(opts.turnTimeoutMs ?? 120_000));
+  const turnTimeoutMs = Math.max(10_000, Number(opts.turnTimeoutMs ?? 7_200_000));
+  /** @type {Map<string, Promise<unknown>>} */
+  const turns = new Map();
 
   let configuredBaseUrl = String(opts.baseUrl || 'http://127.0.0.1:3080').replace(/\/+$/, '');
   let activeBaseUrl = configuredBaseUrl;
@@ -309,9 +311,10 @@ export function createDshEngine(opts) {
    * 调用 DSH 一元斜杠 RPC。
    * @param {string} endpoint
    * @param {Record<string, any> | null} requestPayload
+   * @param {{baseUrl: string, secret: Buffer | null}} [connection] Reuse the endpoint of the active follow stream.
    */
-  async function callRpc(endpoint, requestPayload = null) {
-    const { baseUrl, secret } = await ensureBaseUrl();
+  async function callRpc(endpoint, requestPayload = null, connection = undefined) {
+    const { baseUrl, secret } = connection ?? await ensureBaseUrl();
     const cookie = secret ? mintDshCookies(baseUrl, secret) : '';
     const args = requestPayload === null
       ? {}
@@ -410,10 +413,33 @@ export function createDshEngine(opts) {
    *   channelType: 'dm' | 'group',
    *   text: string,
    *   memoryContext?: string,
+   *   onProgress?: (message: string) => Promise<void> | void,
    *   onApprovalPrompt?: (prompt: string) => Promise<void> | void
    * }} req
    */
   async function sendTurn(req) {
+    // Each follow stream sees every turn in the session, including concurrent prompts.
+    const key = req.imSessionId;
+    const previous = turns.get(key);
+    const next = (previous || Promise.resolve()).catch(() => {}).then(() => runTurn(req));
+    turns.set(key, next);
+    if (previous) notify(req, '上一条还在处理，这条已排队。');
+    try {
+      return await next;
+    } finally {
+      if (turns.get(key) === next) turns.delete(key);
+    }
+  }
+
+  /** @param {Parameters<typeof sendTurn>[0]} req @param {string} message */
+  function notify(req, message) {
+    void Promise.resolve().then(() => req.onProgress?.(message)).catch(() => {
+      logger.warn('[dsh-engine] 进度提示发送失败');
+    });
+  }
+
+  /** @param {Parameters<typeof sendTurn>[0]} req */
+  async function runTurn(req) {
     const { dshSessionId, policy } = await ensureDshSession(req);
     const { baseUrl, secret } = await ensureBaseUrl();
     const cookie = secret ? mintDshCookies(baseUrl, secret) : '';
@@ -435,12 +461,20 @@ export function createDshEngine(opts) {
       let promptSent = false;
       /** @type {string[]} */
       const chunks = [];
-      let lastAssistantText = '';
+      /** @type {string[]} */
+      const messages = [];
+      /** @type {number | undefined} */
+      let activeTurn;
+      /** @type {Set<string>} */
+      const approvalCodes = new Set();
+      const progress = setTimeout(() => notify(req, 'DSH 仍在处理，完成后会在这里回复。'), 90_000);
 
       const finish = (/** @type {Error | null} */ err, /** @type {string} */ output = '') => {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
+        clearTimeout(progress);
+        for (const code of approvalCodes) pendingApprovals.delete(code);
         try {
           if (ws.readyState === 0 || ws.readyState === 1) ws.close();
         } catch {
@@ -450,9 +484,9 @@ export function createDshEngine(opts) {
         else resolve({ ok: true, dshSessionId, mode: policy.mode, agentPreset: policy.agentPreset, content: output });
       };
 
-      const timer = setTimeout(() => {
-        finish(new Error(`DSH 会话回复超时（>${Math.round(turnTimeoutMs / 1000)}s）`));
-      }, turnTimeoutMs);
+      let timer = setTimeout(() => {
+        finish(new Error('DSH 订阅未就绪，消息尚未提交'));
+      }, 15_000);
 
       ws.addEventListener('open', async () => {
         try {
@@ -468,15 +502,6 @@ export function createDshEngine(opts) {
             endpoint: '$events',
             payload: { args: {} },
           }));
-          if (!promptSent) {
-            promptSent = true;
-            await callRpc('session/prompt', {
-              sessionId: dshSessionId,
-              requestId: randomUUID(),
-              mode: 'queue',
-              content: [{ type: 'text', text: fullText }],
-            });
-          }
         } catch (err) {
           finish(err instanceof Error ? err : new Error(String(err)));
         }
@@ -484,8 +509,28 @@ export function createDshEngine(opts) {
 
       ws.addEventListener('message', (/** @type {any} */ evt) => {
         try {
+          if (settled) return;
           const frame = JSON.parse(String(evt.data));
+          if (frame.streamId === followStreamId && (frame.type === 'error' || frame.type === 'end')) {
+            finish(new Error('DSH 回复流提前结束，请检查会话状态'));
+            return;
+          }
           if (frame.type !== 'item' || !frame.value) return;
+          if (frame.streamId === followStreamId && frame.value.type === 'snapshot' && !promptSent) {
+            // A snapshot contains history. Subscribe before submitting to avoid missing fast replies.
+            promptSent = true;
+            clearTimeout(timer);
+            timer = setTimeout(() => {
+              finish(new Error('DSH 回复等待超时，后台任务可能仍在运行'));
+            }, turnTimeoutMs);
+            void callRpc('session/prompt', {
+              sessionId: dshSessionId,
+              requestId: randomUUID(),
+              mode: 'queue',
+              content: [{ type: 'text', text: fullText }],
+            }, { baseUrl, secret }).catch(err => finish(err));
+            return;
+          }
 
           // 1. $events 逻辑流：处理工具审批
           if (frame.streamId === eventsStreamId) {
@@ -513,11 +558,14 @@ export function createDshEngine(opts) {
                 void respondApproval(false);
                 return;
               }
-              const code = randomUUID().slice(0, 3).toUpperCase();
+              let code;
+              do { code = randomUUID().slice(0, 3).toUpperCase(); } while (pendingApprovals.has(code));
+              approvalCodes.add(code);
               pendingApprovals.set(code, {
                 requesterId: req.senderId,
                 toolName,
                 resolve: (approved) => {
+                  approvalCodes.delete(code);
                   pendingApprovals.delete(code);
                   void respondApproval(approved);
                 },
@@ -533,18 +581,28 @@ export function createDshEngine(opts) {
           }
 
           // 2. session/follow 流：收集回复并在 turn/end 收口
-          if (frame.streamId === followStreamId && frame.value.type === 'event') {
+          if (promptSent && frame.streamId === followStreamId && frame.value.type === 'event') {
             const ev = frame.value.event || frame.value;
             const evType = String(ev.type || '');
+            const turn = ev.data?.turn;
+            if (evType === 'turn/start' && activeTurn === undefined) activeTurn = turn;
+            if (turn !== undefined && turn !== activeTurn && (activeTurn !== undefined || evType !== 'turn/error')) return;
             if (evType === 'assistant/delta' || evType === 'text/delta') {
               const delta = String(ev.delta ?? ev.text ?? '');
               if (delta) chunks.push(delta);
             } else if (evType === 'assistant/message') {
               const txt = extractDshAssistantText(ev);
-              if (txt) lastAssistantText = txt;
+              if (txt) messages.push(txt);
             } else if (evType === 'turn/end') {
-              const finalOut = lastAssistantText || chunks.join('').trim() || '（DSH 已完成本轮处理）';
-              finish(null, finalOut);
+              const reason = ev.data?.reason;
+              const kind = typeof reason === 'string' ? reason : reason?.kind;
+              if (kind && kind !== 'completed') {
+                finish(new Error(kind === 'aborted' ? 'DSH 本轮已中止' : 'DSH 本轮未正常完成'));
+                return;
+              }
+              const finalOut = messages.join('\n') || extractDshAssistantText({ text: chunks.join('') });
+              if (finalOut) finish(null, finalOut);
+              else finish(new Error('DSH 本轮结束，但没有返回可显示的正文'));
             } else if (evType === 'turn/error') {
               finish(new Error(String(ev.error?.message || ev.message || 'DSH 执行报错')));
             }
@@ -557,6 +615,7 @@ export function createDshEngine(opts) {
       ws.addEventListener('error', () => {
         finish(new Error('DSH remote.mux WebSocket 连接异常'));
       });
+      ws.addEventListener('close', () => finish(new Error('DSH 连接提前关闭，请检查会话状态')));
     });
   }
 
