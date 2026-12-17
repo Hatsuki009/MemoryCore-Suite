@@ -33,6 +33,7 @@ import { handleOrganHttp } from './organ-http.mjs';
 import { handleExtensionHub } from './extension-hub.mjs';
 import { executeEcosystemAction, listEcosystem, planGithubAction } from './ecosystem.mjs';
 import { createSuiteServiceController } from './service-control.mjs';
+import { createSnowLumaControl } from './snowluma.mjs';
 import { mergeMcpConfigFile, renderClientConfig } from './connect.mjs';
 import { getTraceById, listTraces } from './trace.mjs';
 import {
@@ -651,6 +652,7 @@ export function createStudioServer(opts = {}) {
   const getProxyStatus = typeof opts.getProxyStatus === 'function' ? opts.getProxyStatus : null;
   const setProxyUpstream = typeof opts.setProxyUpstream === 'function' ? opts.setProxyUpstream : null;
   const serviceControl = opts.serviceControl || createSuiteServiceController();
+  const snowLuma = opts.snowLuma || createSnowLumaControl(serviceControl);
   const overrideWatchDirs = Array.isArray(opts.watchDirs) ? opts.watchDirs : null;
   const enableBgSync = opts.autoSync !== false;
   const startedAt = Date.now();
@@ -814,6 +816,19 @@ export function createStudioServer(opts = {}) {
           uptimeSec: Math.floor((Date.now() - startedAt) / 1000),
           root,
         });
+        return;
+      }
+
+      if (pathname === '/api/snowluma' && (method === 'GET' || method === 'POST')) {
+        if (!controlRequestAllowed(req) || !['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress)) {
+          sendJson(res, 403, { ok: false, error: '仅允许本机 Studio 操作' });
+          return;
+        }
+        try {
+          sendJson(res, 200, await (method === 'POST' ? snowLuma.start() : snowLuma.status()));
+        } catch {
+          sendJson(res, 500, { ok: false, error: 'SnowLuma 操作失败，请检查安装目录与本地日志' });
+        }
         return;
       }
 

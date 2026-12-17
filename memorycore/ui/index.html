@@ -659,6 +659,12 @@
             </div>
           </div>
           <div id="serviceControlList" class="muted">正在检查本机服务…</div>
+          <div class="row-ops" style="margin-top:12px;flex-wrap:wrap">
+            <button class="btn btn-sm" id="snowStart" disabled>启动 SnowLuma 桥接</button>
+            <a id="snowWeb" hidden href="http://127.0.0.1:5101/" target="_blank" rel="noopener noreferrer">登录 SnowLuma</a>
+            <a href="/ext/im-gateway/" target="_blank" rel="noopener noreferrer">Bot 通道与配对</a>
+            <span class="muted" id="snowStatus" role="status"></span>
+          </div>
         </div>
 
         <!-- 第二排：跨端会话双开关 + 当前角色习惯层 -->
@@ -1753,9 +1759,36 @@ let ecoCache = null;
 let serviceCache = null;
 
 async function loadServices() {
+  updateSnowLuma();
   serviceCache = await api('/api/services');
   renderServices();
 }
+
+async function updateSnowLuma(start = false) {
+  const button = $('snowStart');
+  if (button.dataset.busy) return;
+  button.dataset.busy = '1';
+  button.disabled = true;
+  const label = $('snowStatus');
+  label.textContent = start ? '正在启动通道中心和 SnowLuma…' : '正在检查桥接…';
+  try {
+    const result = await api('/api/snowluma', {
+      method: start ? 'POST' : 'GET', headers: { 'x-memorycore-control': '1' },
+    });
+    $('snowWeb').hidden = !result.web;
+    button.disabled = !!result.blocked || (result.web && result.gateway);
+    button.textContent = result.web && result.gateway ? 'SnowLuma 已启动' : '启动 SnowLuma 桥接';
+    const ports = [['WebUI', 5101], ['HTTP', 3010], ['WS', 3011]].map(([name, port]) =>
+      name + ' ' + port + (result.listening.includes(port) ? ' 已监听' : ' 未监听'));
+    label.textContent = [...ports, result.blocked, result.bridge].filter(Boolean).join(' · ');
+  } catch (err) {
+    label.textContent = /404|not found|未知路由/i.test(err.message) ? '下次重启 Studio 后可用' : err.message;
+  } finally {
+    delete button.dataset.busy;
+  }
+}
+
+$('snowStart').onclick = () => updateSnowLuma(true);
 
 function serviceConfirmText(id, action) {
   const label = serviceCache?.services?.find((item) => item.id === id)?.name || id;
