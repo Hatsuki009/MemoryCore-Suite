@@ -83,9 +83,9 @@ export const DEFAULT_SERVICES = [
     name: '通道中心 (Channel Organ)',
     port: 3743,
     ...nodeService(
-      join(WORK_ROOT, 'im-gateway', 'bin', 'im-gateway.mjs'),
-      join(WORK_ROOT, 'im-gateway'),
-      ['--config', join(WORK_ROOT, 'im-gateway', 'config.json')],
+      join(SUITE_ROOT, 'im-gateway', 'bin', 'im-gateway.mjs'),
+      join(SUITE_ROOT, 'im-gateway'),
+      ['--config', join(SUITE_ROOT, 'im-gateway', 'config.json')],
     ),
   },
 ];
@@ -313,7 +313,7 @@ export function createSuiteServiceController(options = {}) {
     try {
       child = spawnProcess(service.command, service.args, {
         cwd: service.cwd,
-        detached: true,
+        detached: service.id !== 'channel-organ' || process.platform !== 'win32',
         stdio: 'ignore',
         windowsHide: true,
       });

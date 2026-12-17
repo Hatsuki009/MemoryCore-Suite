@@ -152,7 +152,8 @@ export async function discoverDshBaseUrl(configuredUrl, opts = {}) {
       const psCmd =
         "$p = Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match 'DeepSeek Harness|DSH Desktop|dsh-desktop' } | Select-Object -ExpandProperty Id; " +
         "if ($p) { Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object { $p -contains $_.OwningProcess } | Select-Object -ExpandProperty LocalPort -Unique }";
-      const { stdout } = await pexec('powershell.exe', ['-NoProfile', '-Command', psCmd], { timeout: 5000 });
+      // [local-patch 2026-12-17] windowsHide: true —— 不加的话每次探测都会弹出可见的 PowerShell 控制台窗口（用户反馈桌面一直弹窗）
+      const { stdout } = await pexec('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psCmd], { timeout: 5000, windowsHide: true });
       const ports = String(stdout || '')
         .split(/\r?\n/)
         .map((x) => Number(x.trim()))

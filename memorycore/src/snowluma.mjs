@@ -34,13 +34,17 @@ function checkInstallation(dir) {
   }
 }
 
-async function launch(dir) {
+async function launch(dir, guarded) {
   const tmp = join(dir, 'tmp');
   mkdirSync(tmp, { recursive: true });
   const node = join(dir, 'node.exe');
   const options = { cwd: dir, windowsHide: true, env: { ...process.env, TEMP: tmp, TMP: tmp } };
   await promisify(execFile)(node, ['check-node-version.cjs'], { ...options, timeout: 5000 });
-  const child = spawn(node, ['index.mjs'], { ...options, detached: true, stdio: 'ignore' });
+  if (guarded) {
+    await promisify(execFile)(node, ['guard.mjs', '--once'], options);
+    return;
+  }
+  const child = spawn(node, ['index.mjs'], { ...options, detached: process.platform !== 'win32', stdio: 'ignore' });
   await once(child, 'spawn');
   child.unref();
   return child;
@@ -76,7 +80,10 @@ export function createSnowLumaControl(serviceControl, options = {}) {
     else if (!web && listening.some(port => [5101, 3010, 3011].includes(port))) {
       blocked = '新版端口已占用，尚未确认 SnowLuma 控制台，请刷新';
     }
-    return { ok: true, listening, web, gateway, bridge, blocked };
+    const guarded = existsSync(join(dir, 'guard.mjs'));
+    const online = web && listening.includes(3010) && listening.includes(3011) &&
+      Boolean(matched && adapter.status === 'online');
+    return { ok: true, listening, web, gateway, bridge, blocked, guarded, online };
   }
 
   async function startOnce() {
@@ -88,9 +95,14 @@ export function createSnowLumaControl(serviceControl, options = {}) {
       if (!result.ok || !state.gateway) return { ...state, blocked: '通道中心启动未就绪，请刷新' };
       if (state.blocked) return state;
     }
+    if (state.online) return state;
+    if (state.guarded) {
+      await run(dir, true);
+      return status();
+    }
     if (state.web) return state;
     if (!child || child.exitCode !== null || child.signalCode !== null) {
-      child = await run(dir);
+      child = await run(dir, false);
     }
     for (let i = 0; i < 40; i++) {
       if (child.exitCode !== null || child.signalCode !== null) break;

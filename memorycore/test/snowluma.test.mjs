@@ -31,8 +31,16 @@ function fixture(t) {
     probe: async port => listening.has(port),
     request: async url => url.endsWith('/health')
       ? Response.json({ service: 'im-gateway', adapters })
-      : new Response(calls.includes('launch') ? '<title>SnowLuma 控制台</title>' : 'unrelated'),
-    async run() {
+      : new Response(calls.includes('launch') || calls.includes('guard') ? '<title>SnowLuma 控制台</title>' : 'unrelated'),
+    async run(folder, guarded) {
+      assert.equal(folder, dir);
+      if (guarded) {
+        calls.push('guard');
+        listening.add(5101);
+        listening.add(3010);
+        listening.add(3011);
+        return;
+      }
       calls.push('launch');
       listening.add(5101);
       return { exitCode: null, signalCode: null };
@@ -40,6 +48,20 @@ function fixture(t) {
   });
   return { control, listening, calls, adapters, write, dir };
 }
+
+test('guard handles cold start and offline repair, online calls are idempotent', async t => {
+  const { control, calls, write, adapters } = fixture(t);
+  write('guard.mjs', '');
+  const state = await control.start();
+  assert.equal(state.guarded, true);
+  assert.equal(state.online, false);
+  adapters.push({ adapter: 'qq-onebot', status: 'online', httpUrl: 'http://127.0.0.1:3010',
+    wsUrl: 'ws://127.0.0.1:3011' });
+  assert.equal((await control.start()).online, true);
+  adapters[0].status = 'reconnecting';
+  await Promise.all([control.start(), control.start()]);
+  assert.deepEqual(calls, ['channel-organ', 'guard', 'guard']);
+});
 
 test('legacy and occupied ports block both launches, invalid binding fails closed', async t => {
   const { control, listening, calls, write } = fixture(t);

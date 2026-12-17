@@ -1770,17 +1770,19 @@ async function updateSnowLuma(start = false) {
   button.dataset.busy = '1';
   button.disabled = true;
   const label = $('snowStatus');
-  label.textContent = start ? '正在启动通道中心和 SnowLuma…' : '正在检查桥接…';
+  label.textContent = start ? '正在检查通道中心和 SnowLuma，等待桥接…' : '正在检查桥接…';
   try {
     const result = await api('/api/snowluma', {
       method: start ? 'POST' : 'GET', headers: { 'x-memorycore-control': '1' },
     });
     $('snowWeb').hidden = !result.web;
-    button.disabled = !!result.blocked || (result.web && result.gateway);
-    button.textContent = result.web && result.gateway ? 'SnowLuma 已启动' : '启动 SnowLuma 桥接';
+    const online = result.online ?? (result.web && result.gateway && result.bridge === '网关 WS 在线' &&
+      result.listening.includes(3010) && result.listening.includes(3011));
+    button.disabled = !!result.blocked || online || (!result.guarded && result.web && result.gateway);
+    button.textContent = online ? 'SnowLuma 已连接' : result.guarded && result.web ? '修复 SnowLuma 桥接' : '启动 SnowLuma 桥接';
     const ports = [['WebUI', 5101], ['HTTP', 3010], ['WS', 3011]].map(([name, port]) =>
       name + ' ' + port + (result.listening.includes(port) ? ' 已监听' : ' 未监听'));
-    label.textContent = [...ports, result.blocked, result.bridge].filter(Boolean).join(' · ');
+    label.textContent = [result.guarded && '复用本机看护', ...ports, result.blocked, result.bridge].filter(Boolean).join(' · ');
   } catch (err) {
     label.textContent = /404|not found|未知路由/i.test(err.message) ? '下次重启 Studio 后可用' : err.message;
   } finally {
