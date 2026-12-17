@@ -49,7 +49,7 @@
     }
     .topbar {
       position: sticky; top: 0; z-index: 10;
-      display: flex; align-items: center; gap: 10px; padding: 12px 20px;
+      display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 20px;
       background: var(--topbar-bg); backdrop-filter: blur(10px); border-bottom: 1px solid var(--border);
     }
     .topbar a.back {
@@ -148,6 +148,8 @@
   <header class="topbar">
     <a class="back" href="/">← 返回 MemoryCore Studio</a>
     <strong>🤖 Bot 通道中心</strong>
+    <a class="back" href="http://127.0.0.1:5099/" target="_blank" rel="noopener noreferrer" title="打开 SnowLuma 2.2.1-lite 控制台">SnowLuma 2.2.1-lite ↗</a>
+    <a class="back" href="http://127.0.0.1:3100/" target="_blank" rel="noopener noreferrer" title="管理普通 QQ 的会话与回复">QQ Bridge ↗</a>
     <a class="back" href="./room" style="border-color:var(--accent-border);color:var(--accent);">💬 多模型讨论室</a>
     <span id="backendBadge" class="pill pill-ok">独立运行</span>
     <span class="spacer"></span>
