@@ -24,8 +24,8 @@ export function parseArgs(argv) {
   const result = {
     port: 3742,
     host: process.env.ROUTER_HOST || '127.0.0.1',
-    fastUrl: 'http://127.0.0.1:3740/v1',
-    deepUrl: 'http://127.0.0.1:3740/v1',
+    fastUrl: 'http://127.0.0.1:3738/v1',
+    deepUrl: 'http://127.0.0.1:3738/v1',
     organUrl: 'http://127.0.0.1:3737',
     fastModel: 'chat-fast',
     deepModel: 'chat-pro',

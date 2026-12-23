@@ -840,6 +840,28 @@
       }
     }
 
+    function parseTs(v) {
+      if (typeof v === 'number' && Number.isFinite(v)) return v > 1e12 ? v : v * 1000;
+      const t = Date.parse(String(v || ''));
+      return Number.isFinite(t) ? t : 0;
+    }
+
+    function fmtShortTime(ts) {
+      if (!ts) return '—';
+      const d = new Date(ts);
+      return `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    }
+
+    function sortSessionsUnified(list) {
+      return list.slice().sort((a, b) => {
+        const cDiff = parseTs(b.createdAt || b.updatedAt) - parseTs(a.createdAt || a.updatedAt);
+        if (cDiff !== 0) return cDiff;
+        const nDiff = String(a.title || '未命名会话').localeCompare(String(b.title || '未命名会话'), 'zh-CN');
+        if (nDiff !== 0) return nDiff;
+        return parseTs(b.updatedAt || b.createdAt) - parseTs(a.updatedAt || a.createdAt);
+      });
+    }
+
     function renderSessions() {
       el.sessionList.replaceChildren();
       if (!state.sessions.length) {
@@ -849,21 +871,55 @@
         el.sessionList.append(empty);
         return;
       }
-      const rows = state.sessions.slice().sort((a, b) => {
-        if (a.id === state.activeId) return -1;
-        if (b.id === state.activeId) return 1;
-        return String(b.updatedAt).localeCompare(String(a.updatedAt));
-      });
-      for (const row of rows) {
+      const THREE_DAYS = 3 * 24 * 60 * 60 * 1000;
+      const now = Date.now();
+      const sorted = sortSessionsUnified(state.sessions);
+      const recent = [];
+      const archived = [];
+      for (const row of sorted) {
+        const lastTs = parseTs(row.updatedAt || row.createdAt);
+        if (lastTs > 0 && now - lastTs > THREE_DAYS) archived.push(row);
+        else recent.push(row);
+      }
+
+      const buildItem = (row) => {
         const item = document.createElement('div');
         item.className = 'session-item' + (row.id === state.activeId ? ' active' : '');
         item.dataset.id = row.id;
-        const title = document.createElement('div');
-        title.className = 'title';
-        title.textContent = row.title || '未命名会话';
-        const meta = document.createElement('div');
-        meta.className = 'meta';
-        meta.textContent = (row.messageCount || 0) + ' 条 · ' + (row.preview || '空会话');
+        const cTs = parseTs(row.createdAt || row.updatedAt);
+        const uTs = parseTs(row.updatedAt || row.createdAt);
+        const line1 = document.createElement('div');
+        line1.style.cssText = 'font-size:13px;font-weight:700;line-height:1.3;';
+        line1.textContent = `建 ${fmtShortTime(cTs)} · 活 ${fmtShortTime(uTs)}`;
+        const line2 = document.createElement('div');
+        line2.className = 'title';
+        line2.style.cssText = 'font-size:12.5px;font-weight:500;margin-top:2px;';
+        line2.textContent = `[Strategy Router] ${row.title || '未命名会话'}`;
+        const line3 = document.createElement('div');
+        line3.className = 'meta';
+        line3.style.cssText = 'font-size:11px;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px;';
+        line3.title = row.id;
+        const pathText = String(row.cwd || row.filePath || '').trim();
+        const line4 = document.createElement('div');
+        line4.className = 'meta';
+        line4.style.cssText = 'display:none;font-size:11px;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px;';
+        line4.title = pathText;
+        line4.textContent = pathText;
+        if (pathText) {
+          const arrow = document.createElement('span');
+          arrow.textContent = '▸';
+          arrow.title = '展开/收起会话路径';
+          arrow.style.cssText = 'cursor:pointer;margin-right:4px;user-select:none;';
+          arrow.addEventListener('click', (event) => {
+            event.stopPropagation();
+            const open = line4.style.display === 'none';
+            line4.style.display = open ? 'block' : 'none';
+            arrow.textContent = open ? '▾' : '▸';
+          });
+          line3.append(arrow, document.createTextNode(row.id));
+        } else {
+          line3.textContent = row.id;
+        }
         const tools = document.createElement('div');
         tools.className = 'session-tools';
         const rename = document.createElement('button');
@@ -884,9 +940,22 @@
           deleteSession(row);
         });
         tools.append(rename, remove);
-        item.append(title, meta, tools);
+        item.append(line1, line2, line3, line4, tools);
         item.addEventListener('click', () => openSession(row.id));
-        el.sessionList.append(item);
+        return item;
+      };
+
+      for (const row of recent) el.sessionList.append(buildItem(row));
+      if (archived.length) {
+        const details = document.createElement('details');
+        details.className = 'archived-sessions';
+        if (archived.some((r) => r.id === state.activeId)) details.open = true;
+        const sum = document.createElement('summary');
+        sum.style.cssText = 'cursor:pointer;font-size:12px;color:var(--muted);padding:6px 8px;user-select:none;';
+        sum.textContent = `📦 超过 3 天的历史会话（${archived.length}）`;
+        details.append(sum);
+        for (const row of archived) details.append(buildItem(row));
+        el.sessionList.append(details);
       }
     }
 

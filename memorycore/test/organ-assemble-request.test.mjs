@@ -9,6 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 import { openMemoryOrgan } from '../src/organ.mjs';
+import { savePersona } from '../src/personas.mjs';
 import { appendRawTurn } from '../src/raw.mjs';
 import { createStudioServer } from '../src/studio.mjs';
 
@@ -249,6 +250,102 @@ describe('POST /api/v1/organ/assemble_request 契约', () => {
       const badBudget = await badBudgetRes.json();
       assert.equal(badBudgetRes.status, 400);
       assert.equal(badBudget.ok, false);
+    } finally {
+      await srv.stop();
+    }
+  });
+
+  it('HTTP assemble_request 透传 personaId，显式 A/B 与缺省 default 正反例互不串味', async () => {
+    const root = makeTempRoot();
+    dirs.push(root);
+    for (const role of ['default', 'A', 'B']) {
+      const saved = savePersona(root, {
+        id: role,
+        name: `2BF-${role}`,
+        shareFacts: false,
+        voicePreset: 'direct-partner',
+      });
+      assert.equal(saved.ok, true);
+    }
+    const organ = openMemoryOrgan(root);
+    for (const role of ['default', 'A', 'B']) {
+      const stable = organ.remember(
+        {
+          text: `2BF_HTTP_STABLE_${role}=${role}-stable`,
+          kind: 'work',
+          stability: 'stable',
+          shareFacts: false,
+        },
+        { personaId: role, shareFacts: false, force: true },
+      );
+      const dynamic = organ.remember(
+        {
+          text: `2BF_HTTP_DYNAMIC_${role}=${role}-dynamic`,
+          kind: 'work',
+          stability: 'volatile',
+          shareFacts: false,
+        },
+        { personaId: role, shareFacts: false, force: true },
+      );
+      assert.equal(stable.ok, true);
+      assert.equal(dynamic.ok, true);
+    }
+
+    const srv = createStudioServer({ root, port: 0, autoSync: false });
+    const addr = await srv.start();
+    const base = addr.url;
+    const postAssemble = async (body) => {
+      const response = await fetch(`${base}/api/v1/organ/assemble_request`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      return { response, out: await response.json() };
+    };
+    try {
+      const numericA = await postAssemble({
+        session_id: '2bf-http-a',
+        turn: 2,
+        fidelity_budget: 'balanced',
+        personaId: 'A',
+      });
+      assert.equal(numericA.response.status, 200);
+      assert.equal(numericA.out.ok, true);
+      assert.match(numericA.out.stable_prefix.content, /2BF_HTTP_STABLE_A/);
+      assert.equal(numericA.out.stable_prefix.content.includes('2BF_HTTP_STABLE_B'), false);
+      assert.equal(numericA.out.stable_prefix.content.includes('2BF_HTTP_STABLE_default'), false);
+
+      const numericB = await postAssemble({
+        session_id: '2bf-http-b',
+        turn: 2,
+        fidelity_budget: 'balanced',
+        personaId: 'B',
+      });
+      assert.equal(numericB.response.status, 200);
+      assert.match(numericB.out.stable_prefix.content, /2BF_HTTP_STABLE_B/);
+      assert.equal(numericB.out.stable_prefix.content.includes('2BF_HTTP_STABLE_A'), false);
+      assert.equal(numericB.out.stable_prefix.content.includes('2BF_HTTP_STABLE_default'), false);
+
+      const numericDefault = await postAssemble({
+        session_id: '2bf-http-default',
+        turn: 2,
+        fidelity_budget: 'balanced',
+      });
+      assert.equal(numericDefault.response.status, 200);
+      assert.match(numericDefault.out.stable_prefix.content, /2BF_HTTP_STABLE_default/);
+      assert.equal(numericDefault.out.stable_prefix.content.includes('2BF_HTTP_STABLE_A'), false);
+      assert.equal(numericDefault.out.stable_prefix.content.includes('2BF_HTTP_STABLE_B'), false);
+
+      const textB = await postAssemble({
+        session_id: '2bf-http-text-b',
+        turn: '2BF_HTTP_DYNAMIC_B',
+        fidelity_budget: 'balanced',
+        personaId: 'B',
+      });
+      assert.equal(textB.response.status, 200);
+      assert.match(textB.out.mutable_suffix.content, /2BF_HTTP_DYNAMIC_B/);
+      assert.equal(textB.out.mutable_suffix.content.includes('2BF_HTTP_DYNAMIC_A'), false);
+      assert.equal(textB.out.mutable_suffix.content.includes('2BF_HTTP_DYNAMIC_default'), false);
     } finally {
       await srv.stop();
     }

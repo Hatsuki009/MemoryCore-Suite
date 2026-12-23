@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>服务与实时日志中心 · MemoryCore</title>
+  <style>
+    :root, [data-theme="amber"] {
+      --bg: #100f0d; --panel: rgba(18, 16, 14, 0.94); --topbar: rgba(18, 16, 14, 0.88);
+      --card: rgba(28, 25, 21, 0.92); --surface-2: #221f1a; --input-bg: #141210;
+      --border: rgba(255, 238, 210, 0.09); --border-hi: rgba(255, 238, 210, 0.18);
+      --text: #f7f3eb; --muted: #988e7e; --accent: #f59e0b; --accent-soft: rgba(245, 158, 11, 0.15);
+      --ok: #10b981; --bad: #f43f5e; --term-bg: #0c0b09; --term-text: #e6dfd3;
+    }
+    [data-theme="paper"] {
+      --bg: #f4efe6; --panel: #faf7f0; --topbar: rgba(250, 247, 240, 0.92);
+      --card: #fffdf9; --surface-2: #f2ece1; --input-bg: #ffffff;
+      --border: rgba(58, 46, 32, 0.10); --border-hi: rgba(58, 46, 32, 0.22);
+      --text: #221f1a; --muted: #7a7062; --accent: #0f766e; --accent-soft: rgba(15, 118, 110, 0.11);
+      --ok: #059669; --bad: #e11d48; --term-bg: #1b1917; --term-text: #efe9df;
+    }
+    [data-theme="pine"] {
+      --bg: #09110f; --panel: rgba(11, 20, 17, 0.94); --topbar: rgba(11, 20, 17, 0.88);
+      --card: rgba(20, 34, 29, 0.92); --surface-2: #182823; --input-bg: #0c1613;
+      --border: rgba(180, 240, 224, 0.09); --border-hi: rgba(180, 240, 224, 0.20);
+      --text: #ecfdf5; --muted: #769c90; --accent: #2dd4bf; --accent-soft: rgba(45, 212, 191, 0.14);
+      --ok: #34d399; --bad: #fb7185; --term-bg: #070e0c; --term-text: #d9f2ea;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg); color: var(--text); font-size: 13.5px; line-height: 1.5;
+    }
+    .topbar {
+      position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+      padding: 12px 22px; background: var(--topbar); backdrop-filter: blur(10px); border-bottom: 1px solid var(--border);
+    }
+    .nav-btn {
+      color: var(--muted); text-decoration: none; padding: 5px 11px; border: 1px solid var(--border-hi);
+      border-radius: 10px; font-size: 12px; background: var(--surface-2);
+    }
+    .nav-btn:hover { color: var(--accent); border-color: var(--accent); }
+    .spacer { flex: 1; }
+    .wrap { max-width: 1480px; width: 96vw; margin: 0 auto; padding: 18px 20px 36px; display: flex; flex-direction: column; gap: 16px; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+    .svc-card {
+      background: var(--card); border: 1px solid var(--border-hi); border-radius: 14px; padding: 14px 16px;
+      cursor: pointer; transition: border-color .15s ease, transform .12s ease; display: flex; flex-direction: column; gap: 8px;
+    }
+    .svc-card:hover { border-color: var(--accent); }
+    .svc-card.active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+    .svc-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .svc-name { font-weight: 700; font-size: 14px; display: flex; align-items: center; gap: 8px; }
+    .dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+    .dot-on { background: var(--ok); box-shadow: 0 0 0 3px rgba(16, 185, 129, .22); }
+    .dot-off { background: var(--bad); box-shadow: 0 0 0 3px rgba(244, 63, 94, .22); }
+    .svc-meta { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--muted); }
+    button {
+      background: var(--surface-2); color: var(--text); border: 1px solid var(--border-hi);
+      border-radius: 9px; padding: 5px 11px; font-size: 12px; cursor: pointer; font-weight: 600;
+    }
+    button:hover { border-color: var(--accent); }
+    .term-panel {
+      background: var(--panel); border: 1px solid var(--border-hi); border-radius: 16px; overflow: hidden;
+      display: flex; flex-direction: column;
+    }
+    .term-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      padding: 12px 16px; border-bottom: 1px solid var(--border); background: var(--surface-2);
+    }
+    .term-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    input[type="text"] {
+      background: var(--input-bg); color: var(--text); border: 1px solid var(--border-hi);
+      border-radius: 8px; padding: 5px 10px; font-size: 12.5px; width: 220px;
+    }
+    .term-body {
+      background: var(--term-bg); color: var(--term-text); padding: 14px 16px; margin: 0;
+      font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 12.5px; line-height: 1.6;
+      height: 58vh; min-height: 360px; overflow: auto; white-space: pre-wrap; word-break: break-word;
+    }
+    .log-err { color: #fb7185; }
+    .log-warn { color: #fbbf24; }
+    .log-ok { color: #34d399; }
+    .log-dim { color: #8c857b; }
+    .toast {
+      position: fixed; right: 20px; bottom: 20px; z-index: 50; display: none;
+      background: var(--surface-2); border: 1px solid var(--accent); color: var(--text);
+      padding: 8px 14px; border-radius: 10px; font-size: 12.5px;
+    }
+    .toast.show { display: block; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a class="nav-btn" href="/">← MemoryCore Studio</a>
+    <a class="nav-btn" href="/ext/im-gateway/">🤖 Bot 通道中心</a>
+    <strong style="font-size:15px;">🖥️ 后台服务与实时日志中心</strong>
+    <span style="font-size:12px;color:var(--muted);">所有后台服务均已静默无黑窗运行，实时日志统一在此查看</span>
+    <span class="spacer"></span>
+    <span id="lastTick" style="font-size:12px;color:var(--muted);">同步中…</span>
+  </header>
+
+  <main class="wrap">
+    <section id="svcCards" class="cards"></section>
+
+    <section class="term-panel">
+      <div class="term-head">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <strong id="activeLogTitle" style="font-size:13.5px;">日志输出</strong>
+          <span id="activeLogInfo" style="font-size:12px;color:var(--muted);"></span>
+        </div>
+        <div class="term-controls">
+          <input id="filterInput" type="text" placeholder="🔍 过滤关键字（如 error / codex / qq）" />
+          <label style="display:flex;align-items:center;gap:5px;font-size:12px;color:var(--muted);cursor:pointer;">
+            <input id="autoScrollToggle" type="checkbox" checked /> 自动滚到底部
+          </label>
+          <button id="refreshNowBtn" type="button">🔄 立即刷新</button>
+          <button id="clearLogBtn" type="button">🧹 清空日志</button>
+        </div>
+      </div>
+      <div id="termBody" class="term-body">正在连接日志流…</div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast"></div>
+  <script>
+    try { document.documentElement.setAttribute('data-theme', localStorage.getItem('memorycore_theme') || 'amber'); } catch {}
+    let activeId = '3743';
+    let lastRawLines = [];
+    let servicesCache = [];
+
+    function esc(s) {
+      return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+    function toast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      setTimeout(() => el.classList.remove('show'), 2600);
+    }
+    function fmtSize(bytes) {
+      if (!bytes) return '0 B';
+      if (bytes < 1024) return bytes + ' B';
+      if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+      return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+    }
+
+    function renderCards() {
+      const box = document.getElementById('svcCards');
+      box.innerHTML = servicesCache.map((s) => {
+        const active = s.id === activeId ? ' active' : '';
+        const dot = s.online ? 'dot-on' : 'dot-off';
+        const statusTxt = s.online ? '运行中' : '未运行';
+        const restartBtn = s.id !== '3737'
+          ? '<button type="button" data-restart="' + esc(s.id) + '" style="padding:3px 9px;font-size:11.5px;">🔄 重启</button>'
+          : '<span style="font-size:11px;color:var(--muted);">当前页面宿主</span>';
+        return '<div class="svc-card' + active + '" data-pick="' + esc(s.id) + '">'
+          + '<div class="svc-top">'
+          + '<span class="svc-name"><span class="dot ' + dot + '"></span>' + esc(s.name) + '</span>'
+          + '<span style="font-size:12px;color:' + (s.online ? 'var(--ok)' : 'var(--bad)') + ';font-weight:600;">:' + esc(s.port) + ' · ' + statusTxt + '</span>'
+          + '</div>'
+          + '<div class="svc-meta"><span>日志 ' + fmtSize(s.logSize) + '</span>' + restartBtn + '</div>'
+          + '</div>';
+      }).join('');
+    }
+
+    function renderLogLines() {
+      const q = String(document.getElementById('filterInput').value || '').trim().toLowerCase();
+      const filtered = q ? lastRawLines.filter((l) => l.toLowerCase().includes(q)) : lastRawLines;
+      const term = document.getElementById('termBody');
+      if (!filtered.length) {
+        term.innerHTML = '<span class="log-dim">' + (q ? '没有匹配该关键字的日志行。' : '当前服务暂无日志输出（静默运行正常）。') + '</span>';
+        return;
+      }
+      term.innerHTML = filtered.map((line) => {
+        const low = line.toLowerCase();
+        let cls = '';
+        if (/error|err|fail|exception|异常|失败|报错/.test(low)) cls = 'log-err';
+        else if (/warn|timeout|超时|拦截/.test(low)) cls = 'log-warn';
+        else if (/=====|ready|online|就绪|已启动/.test(low)) cls = 'log-ok';
+        return cls ? ('<span class="' + cls + '">' + esc(line) + '</span>') : esc(line);
+      }).join('\n');
+      if (document.getElementById('autoScrollToggle').checked) {
+        term.scrollTop = term.scrollHeight;
+      }
+    }
+
+    async function refreshStatus() {
+      try {
+        const res = await fetch('/api/ops/status').then((r) => r.json());
+        if (res?.ok && Array.isArray(res.services)) {
+          servicesCache = res.services;
+          renderCards();
+        }
+      } catch {}
+    }
+
+    async function refreshLogs() {
+      try {
+        const res = await fetch('/api/ops/logs?service=' + encodeURIComponent(activeId) + '&tail=300').then((r) => r.json());
+        if (!res?.ok) return;
+        lastRawLines = Array.isArray(res.lines) ? res.lines : [];
+        const cur = servicesCache.find((x) => x.id === activeId);
+        document.getElementById('activeLogTitle').textContent = (cur ? cur.name : activeId) + ' (:' + activeId + ') 实时日志';
+        document.getElementById('activeLogInfo').textContent = '共显示末尾 ' + lastRawLines.length + ' 行 · ' + fmtSize(res.size || 0);
+        document.getElementById('lastTick').textContent = '最后同步 ' + new Date().toLocaleTimeString('zh-CN', { hour12: false });
+        renderLogLines();
+      } catch {}
+    }
+
+    document.getElementById('svcCards').addEventListener('click', async (e) => {
+      const rBtn = e.target.closest('button[data-restart]');
+      if (rBtn) {
+        e.stopPropagation();
+        const sid = rBtn.getAttribute('data-restart');
+        rBtn.disabled = true;
+        rBtn.textContent = '⏳ 重启中…';
+        try {
+          const r = await fetch('/api/ops/restart', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ service: sid }),
+          }).then((x) => x.json());
+          toast(r.ok ? ('已静默重启服务 :' + sid) : ('重启失败：' + (r.error || '未知错误')));
+          setTimeout(() => { refreshStatus(); refreshLogs(); }, 1800);
+        } finally {
+          rBtn.disabled = false;
+          rBtn.textContent = '🔄 重启';
+        }
+        return;
+      }
+      const card = e.target.closest('.svc-card[data-pick]');
+      if (!card) return;
+      activeId = card.getAttribute('data-pick') || '3743';
+      renderCards();
+      refreshLogs();
+    });
+
+    document.getElementById('filterInput').addEventListener('input', renderLogLines);
+    document.getElementById('refreshNowBtn').addEventListener('click', () => { refreshStatus(); refreshLogs(); toast('已刷新'); });
+    document.getElementById('clearLogBtn').addEventListener('click', async () => {
+      await fetch('/api/ops/logs/clear', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ service: activeId }),
+      });
+      toast('已清空 :' + activeId + ' 日志');
+      refreshStatus();
+      refreshLogs();
+    });
+
+    refreshStatus();
+    refreshLogs();
+    setInterval(() => { if (!document.hidden) refreshLogs(); }, 1500);
+    setInterval(() => { if (!document.hidden) refreshStatus(); }, 5000);
+  </script>
+</body>
+</html>

@@ -11,6 +11,101 @@ const SANDBOX_API_BASE = 'https://sandbox.api.sgroup.qq.com';
 // QQ 群聊与私聊事件 Intents: GROUP_AND_C2C_EVENT (1 << 25)
 const GROUP_AND_C2C_INTENT = 1 << 25;
 
+// 跨 Bot 共享的近期消息正文缓存（msg_id -> content，最多 1000 条），支持群内跨 Bot 引用回复还原原文
+/** @type {Map<string, string>} */
+const sharedMsgContentCache = new Map();
+
+/**
+ * @param {string} msgId
+ * @param {string} content
+ */
+function rememberQqMessage(msgId, content) {
+  const id = String(msgId || '').trim();
+  const text = String(content || '').trim();
+  if (!id || !text) return;
+  sharedMsgContentCache.set(id, text.slice(0, 4000));
+  if (sharedMsgContentCache.size > 1000) {
+    const oldest = sharedMsgContentCache.keys().next().value;
+    if (oldest !== undefined) sharedMsgContentCache.delete(oldest);
+  }
+}
+
+function extractSceneExtValue(d, prefix) {
+  const ext = d?.message_scene?.ext;
+  if (!Array.isArray(ext)) return '';
+  for (const item of ext) {
+    const s = String(item || '').trim();
+    if (s.startsWith(prefix)) return s.slice(prefix.length).trim();
+  }
+  return '';
+}
+
+function extractQuotedFromElements(d, refMsgIdx) {
+  const els = Array.isArray(d?.msg_elements) ? d.msg_elements : [];
+  if (els.length > 0) {
+    const matched = refMsgIdx
+      ? els.find((el) => String(el?.msg_idx || '').trim() === refMsgIdx && String(el?.content || '').trim())
+      : null;
+    const hit = matched || els.find((el) => String(el?.content || '').trim());
+    if (hit && typeof hit.content === 'string' && hit.content.trim()) {
+      return hit.content.trim();
+    }
+  }
+  const nodes = Array.isArray(d?.parallel_message?.msg_nodes) ? d.parallel_message.msg_nodes : [];
+  for (const n of nodes) {
+    if (typeof n?.content === 'string' && n.content.trim()) {
+      return n.content.trim();
+    }
+  }
+  return '';
+}
+
+/**
+ * 合并引用消息原文与当前用户输入，避免纯引用触发「无指令」。
+ * @param {Record<string, any>} d
+ * @param {string} rawText
+ * @param {(refId: string) => string} [resolveRefContent]
+ */
+function mergeQuotedText(d, rawText, resolveRefContent) {
+  const refMsgIdx = extractSceneExtValue(d, 'ref_msg_idx=');
+  const refMsgId = String(
+    d?.message_reference?.message_id
+    || d?.referenced_message?.id
+    || d?.msg_reference?.message_id
+    || d?.quote?.id
+    || refMsgIdx
+    || '',
+  ).trim();
+  let refContent = String(
+    extractQuotedFromElements(d, refMsgIdx)
+    || d?.message_reference?.content
+    || d?.referenced_message?.content
+    || d?.quote?.content
+    || '',
+  ).replace(/^(?:<@!?\w+>\s*)+/, '').trim();
+  if (!refContent && refMsgId) {
+    refContent = String(
+      resolveRefContent?.(refMsgId)
+      || sharedMsgContentCache.get(refMsgId)
+      || (refMsgIdx ? sharedMsgContentCache.get(refMsgIdx) : '')
+      || '',
+    ).trim();
+  }
+  if (refContent) {
+    if (rawText) {
+      return `【引用消息】\n${refContent}\n\n【当前回复】\n${rawText}`;
+    }
+    return `【引用消息】\n${refContent}\n\n请针对上述引用内容回应并继续推进。`;
+  }
+  if (!rawText) {
+    if (refMsgId) {
+      return '（用户引用了一条更早的历史消息，但 QQ 官方接口未附带原文；请简短礼貌地提示用户把要讨论的内容复制或补充说明一下）';
+    }
+    return '（用户刚才 @ 了你但没有附带文字内容；请简短回应“我在，请讲”）';
+  }
+  return rawText;
+}
+
 /**
  * 按 QQ 开放平台 API v2 规范从 clientSecret 派生 32 字节 Ed25519 密钥对。
  * @param {string} clientSecret
@@ -77,8 +172,13 @@ export function normalizeQqDispatchEvent(event, opts = {}) {
     const groupOpenId = String(d.group_openid || '').trim();
     const senderId = String(d.author?.member_openid || d.author?.id || '').trim();
     if (!groupOpenId || !senderId) return null;
-    // 剥离开头 @机器人 标签
-    const text = String(d.content ?? '').replace(/^(?:<@!?\w+>\s*)+/, '').trim();
+    // 剥离开头 @机器人 标签并合并引用消息原文
+    const rawText = String(d.content ?? '').replace(/^(?:<@!?\w+>\s*)+/, '').trim();
+    const msgId = String(d.id || '').trim();
+    const msgIdx = extractSceneExtValue(d, 'msg_idx=');
+    if (msgId && rawText) rememberQqMessage(msgId, rawText);
+    if (msgIdx && rawText) rememberQqMessage(msgIdx, rawText);
+    const text = mergeQuotedText(d, rawText, opts.resolveRefContent);
     return createIngressEnvelope({
       platform: 'qq',
       adapter: 'qq-official',
@@ -92,7 +192,7 @@ export function normalizeQqDispatchEvent(event, opts = {}) {
       text,
       attachments: Array.isArray(d.attachments) ? d.attachments : [],
       replyContext: {
-        msgId: String(d.id || ''),
+        msgId,
         groupOpenId,
       },
       timestampMs: d.timestamp ? Date.parse(String(d.timestamp)) : Date.now(),
@@ -102,7 +202,10 @@ export function normalizeQqDispatchEvent(event, opts = {}) {
   if (eventType === 'C2C_MESSAGE_CREATE') {
     const senderId = String(d.author?.user_openid || d.author?.id || '').trim();
     if (!senderId) return null;
-    const text = String(d.content ?? '').trim();
+    const rawText = String(d.content ?? '').trim();
+    const msgId = String(d.id || '').trim();
+    if (msgId && rawText) rememberQqMessage(msgId, rawText);
+    const text = mergeQuotedText(d, rawText, opts.resolveRefContent);
     return createIngressEnvelope({
       platform: 'qq',
       adapter: 'qq-official',
@@ -116,7 +219,7 @@ export function normalizeQqDispatchEvent(event, opts = {}) {
       text,
       attachments: Array.isArray(d.attachments) ? d.attachments : [],
       replyContext: {
-        msgId: String(d.id || ''),
+        msgId,
         userOpenId: senderId,
       },
       timestampMs: d.timestamp ? Date.parse(String(d.timestamp)) : Date.now(),
@@ -142,6 +245,7 @@ export function normalizeQqDispatchEvent(event, opts = {}) {
  * }} opts
  */
 export function createQqOfficialAdapter(opts) {
+  const adapterId = String(opts.adapterId || 'qq-official');
   const apiBase = opts.sandbox ? SANDBOX_API_BASE : PROD_API_BASE;
   const fetchFn = opts.fetchFn ?? fetch;
   const WebSocketCtor = opts.WebSocketCtor ?? globalThis.WebSocket;
@@ -223,7 +327,14 @@ export function createQqOfficialAdapter(opts) {
       const errText = await res.text().catch(() => '');
       throw new Error(`QQ sendReply 失败：HTTP ${res.status} ${errText.slice(0, 160)}`);
     }
-    return await res.json().catch(() => ({ ok: true }));
+    const respData = await res.json().catch(() => ({ ok: true }));
+    if (respData?.id) {
+      rememberQqMessage(String(respData.id), String(content || ''));
+    }
+    if (respData?.msg_idx) {
+      rememberQqMessage(String(respData.msg_idx), String(content || ''));
+    }
+    return respData;
   }
 
   /**
@@ -357,7 +468,7 @@ export function createQqOfficialAdapter(opts) {
   }
 
   return {
-    id: 'qq-official',
+    id: adapterId,
     platform: /** @type {'qq'} */ ('qq'),
     officialLevel: /** @type {'official'} */ ('official'),
     riskNotice: '',
@@ -385,7 +496,7 @@ export function createQqOfficialAdapter(opts) {
     sendReply,
     handleWebhookRequest,
     getStatus: () => ({
-      adapter: 'qq-official',
+      adapter: adapterId,
       platform: 'qq',
       officialLevel: 'official',
       mode: opts.mode || 'ws',

@@ -296,7 +296,7 @@ export function createRoomEngine(opts) {
   const roomsDir = path.join(path.resolve(opts.stateDir), 'rooms');
   const templatesFile = path.join(path.resolve(opts.stateDir), 'room-templates.json');
   mkdirSync(roomsDir, { recursive: true });
-  const openaiBaseUrl = String(opts.openaiBaseUrl || 'http://127.0.0.1:3740/v1').replace(/\/+$/, '');
+  const openaiBaseUrl = String(opts.openaiBaseUrl || 'http://127.0.0.1:3738/v1').replace(/\/+$/, '');
   const modelHubUrl = String(opts.modelHubUrl || 'http://127.0.0.1:3738/v1').replace(/\/+$/, '');
   const organUrl = String(opts.organUrl || 'http://127.0.0.1:3737').replace(/\/+$/, '');
   const apiKey = String(opts.apiKey || process.env.IM_GATEWAY_API_KEY || '');
@@ -726,6 +726,8 @@ export function createRoomEngine(opts) {
       const headers = {
         'content-type': 'application/json',
         'x-cg-session-id': `room:${room.id}:${seat.id}`,
+        'x-session-id': `room:${room.id}:${seat.id}`,
+        'x-memorycore-persona': seat.personaId || 'default',
       };
       if (apiKey) headers.authorization = `Bearer ${apiKey}`;
 
@@ -964,7 +966,11 @@ export function createRoomEngine(opts) {
 
     const model = String(synOpts.model || room.seats[0]?.model || 'chat-pro');
     /** @type {Record<string, string>} */
-    const headers = { 'content-type': 'application/json' };
+    const headers = {
+      'content-type': 'application/json',
+      'x-session-id': `room:${room.id}:consensus`,
+      'x-memorycore-persona': 'default',
+    };
     if (apiKey) headers.authorization = `Bearer ${apiKey}`;
 
     const res = await fetchFn(`${openaiBaseUrl}/chat/completions`, {

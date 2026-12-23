@@ -17,43 +17,12 @@ export function safeSessionId(sessionId) {
   return s.slice(0, 80) || 'default';
 }
 
-// Scan once at startup. Only move recognized, inactive sessions. The active
-// file always wins if a writer creates a new revision during the scan.
-export function archiveInactiveSessions(stateDir, now = Date.now()) {
-  if (!fs.existsSync(stateDir)) return 0;
-  const entries = [];
-  for (const entry of fs.readdirSync(stateDir, { withFileTypes: true })) {
-    if (!entry.isFile() || !entry.name.endsWith('.json')) continue;
-    const file = path.join(stateDir, entry.name);
-    try {
-      entries.push({ file, name: entry.name, mtime: fs.statSync(file).mtimeMs });
-    } catch { /* another process moved the session */ }
-  }
-  entries.sort((a, b) => b.mtime - a.mtime);
-  let moved = 0;
-  const archive = path.join(stateDir, 'archive');
-  for (const { file, name, mtime } of entries.slice(100)) {
-    if (name === 'default.json' || now - mtime < 7 * 86400000) continue;
-    try {
-      const session = JSON.parse(fs.readFileSync(file, 'utf8'));
-      if (!session?.sessionId || name !== safeSessionId(session.sessionId) + '.json'
-        || !session.updatedAt || session.checkpoint || session.mcpStats || session.keepTurnsOverride != null) continue;
-      fs.mkdirSync(archive, { recursive: true });
-      if (fs.statSync(file).mtimeMs !== mtime) continue;
-      fs.renameSync(file, path.join(archive, name));
-      moved++;
-    } catch { /* unreadable or busy files stay in place */ }
-  }
-  return moved;
-}
-
 /**
  * 创建工作记忆状态管理器。
  * @param {{ stateDir: string }} opts
  */
 export function createSessionStore(opts) {
   const stateDir = path.resolve(opts.stateDir);
-  try { archiveInactiveSessions(stateDir); } catch { /* cleanup cannot block startup */ }
 
   /**
    * @param {string} sessionId
@@ -67,17 +36,22 @@ export function createSessionStore(opts) {
    * @param {string} sessionId
    */
   function get(sessionId) {
-    const active = fileOf(sessionId);
-    const archived = path.join(stateDir, 'archive', path.basename(active));
+    const p = fileOf(sessionId);
+    if (!fs.existsSync(p)) {
+      return {
+        sessionId: safeSessionId(sessionId),
+        clientId: 'default',
+        label: '',
+        keepTurnsOverride: null,
+        rollingSummary: '',
+        summarizedCount: 0,
+        updatedAt: null,
+        checkpoint: null,
+        mcpStats: null,
+      };
+    }
     try {
-      let raw;
-      try {
-        raw = fs.readFileSync(active, 'utf8');
-      } catch (err) {
-        if (err.code !== 'ENOENT') throw err;
-        raw = fs.readFileSync(archived, 'utf8');
-      }
-      const parsed = JSON.parse(raw);
+      const parsed = JSON.parse(fs.readFileSync(p, 'utf8'));
       return {
         sessionId: safeSessionId(sessionId),
         clientId: typeof parsed?.clientId === 'string' && parsed.clientId.trim() ? parsed.clientId.trim() : 'default',

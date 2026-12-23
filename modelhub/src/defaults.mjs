@@ -117,7 +117,7 @@ export const DEFAULT_ALIASES = [
   {
     id: 'extract-cheap',
     name: '低成本抽取',
-    description: '适合 memorycore 自动记忆抽取、批量分类与摘要任务',
+    description: '适合 MemoryCore 自动记忆抽取、批量分类与摘要任务',
     enabled: true,
     targets: [
       { providerId: 'glm-compat', model: 'glm-4-flash', enabled: true },
@@ -125,12 +125,4 @@ export const DEFAULT_ALIASES = [
       { providerId: 'ollama-local', model: 'qwen2.5:7b', enabled: true },
     ],
   },
-];
-
-// New installations only. Magpie owns upstream credentials and failover.
-export const MAGPIE_ROUTES = [
-  { id: 'chat-fast', name: '日常快聊', model: 'auto/deepseek-v4.1-flash' },
-  { id: 'chat-pro', name: '复杂推理', model: 'auto/deepseek-v4-pro' },
-  { id: 'extract-cheap', name: '记忆抽取', model: 'auto/deepseek-v4.1-flash' },
-  { id: 'dsh', name: 'DSH', model: 'group/dsh' },
 ];

@@ -35,8 +35,6 @@ import {
   trailingUserCommandText,
 } from './window.mjs';
 
-// Accept the retired wire prefix for clients that have not upgraded yet.
-const legacyHeader = ['x', 'fish' + 'mem'].join('-');
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DASHBOARD_HTML_PATH = path.join(__dirname, 'dashboard.html');
 
@@ -375,7 +373,7 @@ export function createGovernorProxy(opts) {
   const maxTotalTokens = Math.max(160, Number(opts.maxTotalTokens) || 32000);
   const fetchFn = typeof opts.fetchFn === 'function' ? opts.fetchFn : globalThis.fetch;
 
-  // 组装地址由 CLI、环境变量或共享默认值提供。
+  // assemble_request 消费配置（默认地址按任务卡为 3739，可通过参数/环境变量覆盖）
   const assembleUrl = String(opts.assembleUrl || DEFAULT_ASSEMBLE_URL).trim();
   const enableAssemble = opts.enableAssemble !== false && Boolean(assembleUrl);
   const assembleTimeoutMs = Math.max(100, Number(opts.assembleTimeoutMs) || 800);
@@ -681,9 +679,10 @@ export function createGovernorProxy(opts) {
     const anchor = extractConversationAnchor(body?.messages);
     const explicitSession =
       scoped.sessionId
+      || req.headers['x-cg-session-id']
       || req.headers['x-cg-session']
+      || req.headers['x-fishmem-session']
       || req.headers['x-memorycore-session']
-      || req.headers[legacyHeader + '-session']
       || req.headers['x-session-id']
       || req.headers['x-conversation-id']
       || req.headers['x-thread-id']
@@ -914,9 +913,18 @@ export function createGovernorProxy(opts) {
       return;
     }
 
+    const suppliedSessions = ['x-session-id', 'x-cg-session-id', 'x-cg-session', 'x-modelhub-session',
+      'x-memorycore-session', 'x-fishmem-session'].map(name => req.headers[name]).filter(v => v !== undefined);
+    const roles = [req.headers['x-memorycore-persona'], req.headers['x-fishmem-persona']].filter(v => v !== undefined);
+    if (new Set(suppliedSessions).size > 1 || suppliedSessions.some(v => !v || /,/.test(v))
+        || new Set(roles).size > 1 || roles.some(v => !/^[a-z0-9][a-z0-9_-]{0,39}$/i.test(String(v)))) {
+      sendJson(res, 400, { ok: false, error: 'Invalid or conflicting session/persona headers' });
+      return;
+    }
+    const explicitPersonaId = String(roles[0] || '');
     const identity = resolveSessionIdentity(req, body, scoped);
     const { clientId, sessionId, label } = identity;
-    const personaId = String(req.headers['x-memorycore-persona'] || req.headers[legacyHeader + '-persona'] || 'default').trim() || 'default';
+    const personaId = explicitPersonaId || 'default';
     const userText = lastUserText(body?.messages);
     const cmdText = trailingUserCommandText(body?.messages);
 
@@ -948,6 +956,7 @@ export function createGovernorProxy(opts) {
       stats.assembleCalls += 1;
       const res = await fetchAssembledRequest({
         assembleUrl,
+        ...(explicitPersonaId ? { personaId } : {}),
         sessionId,
         turn: requestUserTurns,
         fidelityBudget: effectiveFidelityBudget,
@@ -1038,6 +1047,7 @@ export function createGovernorProxy(opts) {
       const enforced = enforceHardTokenBudget(outMessages, {
         maxTotalTokens,
         protectedPrefixCount: protectedCount,
+        optionalSystem: assembled?.mutableSuffix?.trim() ? outMessages.at(-1) : undefined,
       });
       outMessages = enforced.messages;
       budgetInfo = {
@@ -1095,6 +1105,8 @@ export function createGovernorProxy(opts) {
 
     const reqHeaders = forwardHeaders(req.headers);
     reqHeaders['content-type'] = 'application/json';
+    if (explicitPersonaId) reqHeaders['x-memorycore-persona'] = explicitPersonaId;
+    if (suppliedSessions.length) reqHeaders['x-session-id'] = suppliedSessions[0];
 
     recordScopedStats({
       clientId,

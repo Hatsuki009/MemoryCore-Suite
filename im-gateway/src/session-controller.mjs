@@ -1,4 +1,5 @@
 // @ts-check
+import { createHash } from 'node:crypto';
 
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -127,9 +128,13 @@ export function createSessionController(input) {
   }
 
   /**
-   * @param {string} platform
-   * @param {string} channelId
+   * @param {{adapterId?: string, channelType: string, channelId: string}} env
    */
+  function scopedChannel(env) {
+    if (!env.adapterId) return env.channelId;
+    return [env.channelType, env.adapterId, env.channelId].map(encodeURIComponent).join(':');
+  }
+
   function keyOf(platform, channelId) {
     return `${platform}:${channelId}`;
   }
@@ -190,7 +195,7 @@ export function createSessionController(input) {
    * @returns {ChannelBinding}
    */
   function getBinding(env) {
-    const k = keyOf(env.platform, env.channelId);
+    const k = keyOf(env.platform, scopedChannel(env));
     const policy = env.adapterId ? accountPolicies.get(env.adapterId) : undefined;
     const defaultBotName = env.platform === 'qq'
       ? 'QQ 官方机器人'
@@ -261,6 +266,86 @@ export function createSessionController(input) {
     return { ...b };
   }
 
+  function setModel(env, model) {
+    const b = getBinding(env);
+    const cleaned = String(model || '').trim();
+    b.model = (!cleaned || cleaned === 'default') ? '' : cleaned;
+    b.updatedAt = now();
+    persistBindings();
+    return { ...b };
+  }
+
+  function setWorkModel(env, workModel) {
+    const b = getBinding(env);
+    const cleaned = String(workModel || '').trim();
+    b.workModel = (!cleaned || cleaned === 'default') ? '' : cleaned;
+    b.updatedAt = now();
+    persistBindings();
+    return { ...b };
+  }
+
+  function setPermissionMode(env, mode) {
+    const b = getBinding(env);
+    const cleaned = String(mode || '').trim().toLowerCase();
+    const valid = new Set(['read-only', 'workspace-write', 'full-access']);
+    b.permissionMode = valid.has(cleaned) ? cleaned : '';
+    b.updatedAt = now();
+    persistBindings();
+    return { ...b };
+  }
+
+  /**
+   * 开关当前 IM 会话的 MemoryCore 记忆反代（true=启用记忆召回/角色卡注入/Governor 治理；false=纯净直通）。
+   * @param {{ platform: string, channelType: 'dm' | 'group', channelId: string, isOwner?: boolean, adapterId?: string }} env
+   * @param {boolean} enabled
+   */
+  function setMemoryProxy(env, enabled) {
+    const b = getBinding(env);
+    b.memoryProxy = Boolean(enabled);
+    b.memoryMode = b.memoryProxy ? (b.shareFacts === false ? 'isolated' : 'shared') : 'bypass';
+    b.epoch += 1;
+    b.updatedAt = now();
+    persistBindings();
+    return { ...b };
+  }
+
+  /**
+   * 统一设置三档记忆模式：
+   * - 'shared'   : 走 MemoryCore 主库 + 共享全局事实
+   * - 'isolated' : 走 MemoryCore 角色物理独立记忆空间（memory/isolated/<roleId>/），零交叉读写
+   * - 'bypass'   : 纯净直通，不走 MemoryCore 与 Governor
+   * @param {{ platform: string, channelType: 'dm' | 'group', channelId: string, isOwner?: boolean, adapterId?: string }} env
+   * @param {'shared' | 'isolated' | 'bypass'} mode
+   */
+  function setMemoryMode(env, mode) {
+    const b = getBinding(env);
+    const cleaned = String(mode || '').trim().toLowerCase();
+    if (cleaned === 'bypass') {
+      b.memoryMode = 'bypass';
+      b.memoryProxy = false;
+    } else if (cleaned === 'isolated') {
+      b.memoryMode = 'isolated';
+      b.memoryProxy = true;
+      b.shareFacts = false;
+    } else {
+      b.memoryMode = 'shared';
+      b.memoryProxy = true;
+      b.shareFacts = true;
+    }
+    b.epoch += 1;
+    b.updatedAt = now();
+    persistBindings();
+    return { ...b };
+  }
+
+  function deleteBinding(platform, channelId) {
+    const key = `${String(platform || '').trim()}:${String(channelId || '').trim()}`;
+    if (!Object.prototype.hasOwnProperty.call(bindings, key)) return false;
+    delete bindings[key];
+    persistBindings();
+    return true;
+  }
+
   /**
    * 切换角色并递增 epoch（零串戏 + 保护 context-governor 静态前缀缓存）。
    *
@@ -315,10 +400,13 @@ export function createSessionController(input) {
    */
   function resolveSessionCoords(env) {
     const b = getBinding(env);
+    const channel = scopedChannel(env);
+    const identity = JSON.stringify([env.platform, channel, b.activeRoleId, b.epoch]);
+    const digest = createHash('sha256').update(identity).digest('hex').slice(0, 32);
     return {
       binding: { ...b },
-      sessionId: `im:${env.platform}:${env.channelId}:${b.activeRoleId}:e${b.epoch}`,
-      sessionTag: `session:${env.platform}:${env.channelId}`,
+      sessionId: env.adapterId ? `im:${env.platform}:${digest}:e${b.epoch}` : `im:${env.platform}:${env.channelId}:${b.activeRoleId}:e${b.epoch}`,
+      sessionTag: `session:${env.platform}:${channel}`,
     };
   }
 
@@ -394,6 +482,12 @@ export function createSessionController(input) {
     setShareFacts,
     setDisplayMeta,
     setClientEngine,
+    setModel,
+    setWorkModel,
+    setPermissionMode,
+    setMemoryProxy,
+    setMemoryMode,
+    deleteBinding,
     resetSession,
     resolveSessionCoords,
     recordAudit,

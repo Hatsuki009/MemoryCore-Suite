@@ -1,6 +1,5 @@
 // modelhub/ui/app.js —— 本地可视化管理界面逻辑（零依赖原生 ESM）
 
-const compact = new URLSearchParams(location.search).get('view') !== 'full';
 const state = {
   health: null,
   vault: null,
@@ -163,7 +162,7 @@ async function api(path, opts = {}) {
 // ==================== 全局状态加载 ====================
 async function refreshAll() {
   try {
-    const data = await api(compact ? '/api/state?view=bindings' : '/api/state');
+    const data = await api('/api/state');
     state.health = data.health;
     state.vault = data.vault || null;
     state.providers = data.providers || [];
@@ -185,10 +184,6 @@ async function refreshAll() {
     $('#stat-today-tok').textContent = fmtNum(state.quickStats?.today?.totalTokens ?? 0);
     updateLockButton();
 
-    if (compact) {
-      renderBindings();
-      return;
-    }
     renderProviders();
     renderAliases();
     renderBindings();
@@ -1142,7 +1137,7 @@ function renderBindings() {
 
   const cListEl = $('#bind-clients-list');
   if (!clients.length) {
-    cListEl.innerHTML = '<div class="empty-state">暂无客户端，点右上角「+ 新增」或点击「扫描本机 DSH / memorycore 会话」。</div>';
+    cListEl.innerHTML = '<div class="empty-state">暂无客户端，点右上角「+ 新增」或点击「扫描本机 DSH / MemoryCore 会话」。</div>';
   } else {
     cListEl.innerHTML = clients.map((c) => {
       const selected = c.id === state.selectedClientId;
@@ -1238,7 +1233,7 @@ function renderBindings() {
   if (!activeClient) {
     wsListEl.innerHTML = '<div class="empty-state">请先在左侧选择客户端</div>';
   } else if (!wsFiltered.length) {
-    wsListEl.innerHTML = '<div class="empty-state">暂无工作区。点击上方「🔄 扫描本机 DSH / memorycore 会话」或右上角「+ 新增」。</div>';
+    wsListEl.innerHTML = '<div class="empty-state">暂无工作区。点击上方「🔄 扫描本机 DSH / MemoryCore 会话」或右上角「+ 新增」。</div>';
   } else {
     const clientDefaultLabel = activeClient.defaultModel
       ? `继承客户端（${activeClient.defaultModel}）`
@@ -1353,15 +1348,43 @@ function renderBindings() {
       return `modelhub/${clean}`;
     };
 
+    const parseSessTs = (v) => {
+      if (typeof v === 'number' && Number.isFinite(v)) return v > 1e12 ? v : v * 1000;
+      const t = Date.parse(String(v || ''));
+      return Number.isFinite(t) ? t : 0;
+    };
+    const fmtSessTs = (ts) => {
+      if (!ts) return '—';
+      const d = new Date(ts);
+      return `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    };
+
     const qqActiveMap = new Map((state.qqBridgeStatus?.activeSessions || []).map((a) => [a.sessionId, a]));
     const sessOrdered = [...sessFiltered].sort((a, b) => {
-      const qa = qqActiveMap.has(a.sessionKey) ? 0 : 1;
-      const qb = qqActiveMap.has(b.sessionKey) ? 0 : 1;
-      return qa - qb;
+      const ca = parseSessTs(a.createdAt || a.updatedAt || a.lastSeenAt);
+      const cb = parseSessTs(b.createdAt || b.updatedAt || b.lastSeenAt);
+      if (cb !== ca) return cb - ca;
+      const na = String(a.title || a.sessionKey || '');
+      const nb = String(b.title || b.sessionKey || '');
+      const nDiff = na.localeCompare(nb, 'zh-CN');
+      if (nDiff !== 0) return nDiff;
+      const la = parseSessTs(a.lastSeenAt || a.updatedAt || a.createdAt);
+      const lb = parseSessTs(b.lastSeenAt || b.updatedAt || b.createdAt);
+      return lb - la;
     });
 
-    sessListEl.innerHTML = sessOrdered.map((s) => {
-      const timeStr = String(s.lastSeenAt || s.updatedAt || '').replace('T', ' ').slice(5, 16);
+    const threeDaysAgo = Date.now() - 3 * 24 * 60 * 60 * 1000;
+    const recentSess = [];
+    const archivedSess = [];
+    for (const s of sessOrdered) {
+      const lastTs = parseSessTs(s.lastSeenAt || s.updatedAt || s.createdAt);
+      if (lastTs > 0 && lastTs < threeDaysAgo) archivedSess.push(s);
+      else recentSess.push(s);
+    }
+
+    const renderSessCard = (s) => {
+      const cTs = parseSessTs(s.createdAt || s.updatedAt || s.lastSeenAt);
+      const lTs = parseSessTs(s.lastSeenAt || s.updatedAt || s.createdAt);
       const qqTag = qqActiveMap.get(s.sessionKey);
       const expected = expectedDshModelFor(s.effectiveModel);
       const synced = Boolean(expected && s.clientModel && s.clientModel === expected);
@@ -1374,13 +1397,23 @@ function renderBindings() {
         clientCurBadge = `<span>DSH 当前：<code>${escapeHtml(s.clientModel)}</code></span>`;
       }
 
+      const clientLabel = `[${String(activeClient?.name || activeClient?.id || 'CLIENT')}]`;
+      const pathText = String(s.filePath || s.cwd || activeWs?.path || activeWs?.key || '').trim();
+      const arrowHtml = pathText
+        ? `<span style="cursor:pointer;margin-right:4px;user-select:none;" title="展开/收起会话路径" onclick="event.stopPropagation();const p=this.parentElement.nextElementSibling;if(p){const o=p.style.display==='none';p.style.display=o?'block':'none';this.textContent=o?'▾':'▸';}">▸</span>`
+        : '';
+      const pathHtml = pathText
+        ? `<div class="cascade-item-path" style="display:none;font-size:11px;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px;" title="${escapeHtml(pathText)}">${escapeHtml(pathText)}</div>`
+        : '';
       return `
         <div class="cascade-item" style="cursor:default;${qqTag ? 'border-color:#60a5fa;background:#eff6ff;' : ''}">
           <div class="cascade-item-top">
-            <span class="cascade-item-title" title="${escapeHtml(s.title)}">${qqTag ? `<span class="badge badge-primary" style="margin-right:6px;">💬 ${escapeHtml(qqTag.label)}</span>` : ''}${escapeHtml(s.title)}</span>
+            <span style="font-size:13px;font-weight:700;">建 ${fmtSessTs(cTs)} · 活 ${fmtSessTs(lTs)}</span>
             ${inheritBadgeHtml(s.inheritedFrom, s.effectiveModel)}
           </div>
-          <div class="cascade-item-path">${escapeHtml(s.sessionKey)}${timeStr ? ` · ${escapeHtml(timeStr)}` : ''}</div>
+          <div style="font-size:12.5px;margin-top:3px;" title="${escapeHtml(s.title)}">${qqTag ? `<span class="badge badge-primary" style="margin-right:6px;">💬 ${escapeHtml(qqTag.label)}</span>` : ''}${escapeHtml(clientLabel)} ${escapeHtml(s.title)}</div>
+          <div class="cascade-item-path" style="font-size:11px;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;" title="${escapeHtml(s.sessionKey)}">${arrowHtml}${escapeHtml(s.sessionKey)}</div>
+          ${pathHtml}
           <div class="client-cur-row">
             <div>${clientCurBadge}</div>
           </div>
@@ -1395,7 +1428,12 @@ function renderBindings() {
           </div>
         </div>
       `;
-    }).join('');
+    };
+
+    sessListEl.innerHTML = recentSess.map(renderSessCard).join('')
+      + (archivedSess.length
+        ? `<details class="archived-sessions" style="margin-top:10px;"><summary class="muted" style="cursor:pointer;font-size:12px;padding:6px 4px;user-select:none;">📦 超过 3 天的历史会话（${archivedSess.length}）</summary>${archivedSess.map(renderSessCard).join('')}</details>`
+        : '');
 
     sessListEl.querySelectorAll('.bind-sess-model').forEach((sel) => {
       sel.addEventListener('change', async () => {
@@ -1498,6 +1536,155 @@ async function refreshLedger() {
   } catch (err) {
     toast(`加载账本失败：${err.message}`, 'err');
   }
+}
+
+// ==================== TAB 3.5: 上下文治理 (Context Governor) ====================
+let govActiveClient = 'all';
+let govLastData = null;
+let govAutoRefresh = true;
+let govAutoTimer = null;
+
+function startGovAutoTimer() {
+  if (govAutoTimer) clearInterval(govAutoTimer);
+  govAutoTimer = setInterval(() => {
+    if (govAutoRefresh && $('#panel-governor')?.classList.contains('active')) {
+      refreshGovernor();
+    }
+  }, 5000);
+}
+
+async function refreshGovernor() {
+  try {
+    const data = await api('/api/governor/stats');
+    govLastData = data;
+    renderGovernorPanel(data);
+  } catch (err) {
+    renderGovernorPanel(null);
+  }
+}
+
+function selectGovClient(src) {
+  govActiveClient = src || 'all';
+  if (govLastData) renderGovernorPanel(govLastData);
+}
+
+function renderGovernorPanel(g) {
+  const badge = $('#gov-status-badge');
+  const hint = $('#gov-summary-hint');
+  const kpis = $('#gov-kpis');
+  const clientCard = $('#gov-client-card');
+  const clientTabs = $('#gov-client-tabs');
+  const backBtn = $('#gov-back-all-btn');
+  const list = $('#gov-req-list');
+  if (!badge || !kpis || !list) return;
+
+  if (!g || !g.ok) {
+    badge.textContent = '未连接';
+    badge.className = 'gov-badge gov-badge-off';
+    kpis.innerHTML = '';
+    list.innerHTML = '<div class="empty-state">无法获取 Context Governor 状态</div>';
+    return;
+  }
+
+  badge.textContent = g.enabled ? '全局已开启 · 3738 进程内' : '按请求头开启';
+  badge.className = `gov-badge ${g.enabled ? 'gov-badge-on' : 'gov-badge-idle'}`;
+
+  const allRecent = g.recent || [];
+  const filtered = govActiveClient === 'all'
+    ? allRecent
+    : allRecent.filter((r) => (r.source || 'unknown') === govActiveClient);
+
+  const bySource = g.bySource || [];
+  if (bySource.length > 0) {
+    clientCard.style.display = '';
+    backBtn.style.display = govActiveClient === 'all' ? 'none' : '';
+    clientTabs.innerHTML = [
+      `<button type="button" class="gov-client-tab ${govActiveClient === 'all' ? 'active' : ''}" data-gov-src="all">全部 (${fmtNum(allRecent.length)})</button>`,
+      ...bySource.map((s) => `<button type="button" class="gov-client-tab ${govActiveClient === s.source ? 'active' : ''}" data-gov-src="${escapeHtml(s.source)}">${escapeHtml(s.source)} · ${fmtNum(s.requests)}次 · 省${s.savedPct}%</button>`),
+    ].join('');
+    clientTabs.querySelectorAll('[data-gov-src]').forEach((btn) => {
+      btn.addEventListener('click', () => selectGovClient(btn.dataset.govSrc));
+    });
+  } else {
+    clientCard.style.display = 'none';
+  }
+
+  const origTok = govActiveClient === 'all' ? (g.totalOriginalTokens || 0) : filtered.reduce((a, r) => a + (r.degraded ? 0 : r.originalTokens), 0);
+  const govTok = govActiveClient === 'all' ? (g.totalGovernedTokens || 0) : filtered.reduce((a, r) => a + (r.degraded ? 0 : r.governedTokens), 0);
+  const savedTok = govActiveClient === 'all' ? (g.totalSavedTokens || 0) : (origTok - govTok);
+  const savedPct = origTok > 0 ? Number(((savedTok / origTok) * 100).toFixed(1)) : 0;
+  const barPct = Math.max(0, Math.min(100, savedPct));
+  const govCount = govActiveClient === 'all' ? (g.governedRequests || 0) : filtered.filter((r) => !r.degraded).length;
+  const degCount = govActiveClient === 'all' ? (g.degradedRequests || 0) : filtered.filter((r) => r.degraded).length;
+  const toolOps = (g.totalPrunedTools || 0) + (g.totalDedupedTools || 0) + (g.totalSanitizedTools || 0);
+  const lastEv = filtered[0] || null;
+  const startStr = g.startedAt ? new Date(g.startedAt).toLocaleTimeString('zh-CN', { hour12: false }) : '—';
+
+  kpis.innerHTML = `
+    <div class="kpi-card">
+      <div class="kpi-label">累计节省 Token <span class="gov-pill gov-pill-ok">${savedPct}%</span></div>
+      <div class="kpi-val gov-val-good">${savedTok >= 0 ? '' : '-'}${fmtNum(Math.abs(savedTok))}</div>
+      <div class="gov-progress-track"><div class="gov-progress-fill" style="width:${barPct}%"></div></div>
+      <div class="kpi-sub">原 ${fmtNum(origTok)} → 编排后 ${fmtNum(govTok)}</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">已编排请求</div>
+      <div class="kpi-val">${fmtNum(govCount)}</div>
+      <div class="kpi-sub">降级直通 ${fmtNum(degCount)} 次 · 启动于 ${escapeHtml(startStr)}</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">工具降噪 / 冗余裁剪</div>
+      <div class="kpi-val">${fmtNum(toolOps)}</div>
+      <div class="kpi-sub">去噪 ${fmtNum(g.totalSanitizedTools || 0)} · 去重 ${fmtNum(g.totalDedupedTools || 0)} · 裁剪 ${fmtNum(g.totalPrunedTools || 0)} · 丢弃 ${fmtNum(g.totalDropped || 0)} 条</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">最近一次压缩</div>
+      <div class="kpi-val">${lastEv ? `${lastEv.savedTokens >= 0 ? '-' : '+'}${fmtNum(Math.abs(lastEv.savedTokens))}` : '—'}</div>
+      <div class="kpi-sub">${lastEv ? `${escapeHtml(lastEv.source)} · ${escapeHtml(lastEv.model)} · 档位 ${escapeHtml(lastEv.budgetLevel)}` : '等待新请求进入…'}</div>
+    </div>
+  `;
+
+  hint.textContent = `当前视图 ${fmtNum(filtered.length)} 条（最多保留最近 50 轮，仅内存统计，不落盘正文）`;
+
+  if (!filtered.length) {
+    list.innerHTML = '<div class="empty-state">还没有经过 3738 上下文治理的请求，在 DSH 或其他客户端发一句消息立刻可见详细对比。</div>';
+    return;
+  }
+
+  list.innerHTML = filtered.map((r) => {
+    const t = r.ts ? new Date(r.ts).toLocaleTimeString('zh-CN', { hour12: false }) : '—';
+    const savedCls = r.savedTokens > 0 ? 'gov-saved-pos' : (r.savedTokens < 0 ? 'gov-saved-neg' : 'muted');
+    const savedSign = r.savedTokens > 0 ? '省 ' : (r.savedTokens < 0 ? '增 ' : '');
+    const statusHtml = r.degraded
+      ? '<span class="gov-pill gov-pill-warn">降级直通</span>'
+      : '<span class="gov-pill gov-pill-ok">已治理</span>';
+    return `
+      <div class="gov-req-item">
+        <div class="gov-req-top">
+          <div class="gov-req-meta">
+            <span class="gov-req-time num-cell">${escapeHtml(t)}</span>
+            <span class="gov-src-tag">${escapeHtml(r.source || 'unknown')}</span>
+            <code class="gov-model-tag">${escapeHtml(r.model || '-')}</code>
+            <span class="gov-level-tag">档位: ${escapeHtml(r.budgetLevel || 'none')}</span>
+            ${statusHtml}
+          </div>
+          <div class="gov-req-tokens num-cell">
+            <span class="muted">${fmtNum(r.originalTokens)} → ${fmtNum(r.governedTokens)} tok</span>
+            <strong class="${savedCls}">${savedSign}${fmtNum(Math.abs(r.savedTokens || 0))} (${r.savedPct || 0}%)</strong>
+          </div>
+        </div>
+        <div class="gov-req-breakdown">
+          <span>静态前缀 <b>${fmtNum(r.prefixCount || 0)}</b></span>
+          <span>保留消息 <b>${fmtNum(r.keptCount || 0)}</b></span>
+          <span>丢弃旧消息 <b>${fmtNum(r.dropped || 0)}</b></span>
+          <span>工具去噪 <b>${fmtNum(r.sanitizedTools || 0)}</b></span>
+          <span>工具去重 <b>${fmtNum(r.dedupedTools || 0)}</b></span>
+          <span>工具裁剪 <b>${fmtNum(r.prunedTools || 0)}</b></span>
+          ${r.maxTotalTokens ? `<span>硬预算 <b>${fmtNum(r.maxTotalTokens)}</b></span>` : ''}
+        </div>
+      </div>
+    `;
+  }).join('');
 }
 
 function renderLedgerKpis(s) {
@@ -1628,8 +1815,8 @@ function renderConnect() {
       code: `# PowerShell\n$env:ANTHROPIC_BASE_URL="${anthBase}"\n$env:ANTHROPIC_AUTH_TOKEN="mh-claude-code"\nclaude --model ${firstAlias}\n\n# Bash / Zsh\nANTHROPIC_BASE_URL=${anthBase} ANTHROPIC_AUTH_TOKEN=mh-claude-code claude --model ${firstAlias}`,
     },
     {
-      title: 'memorycore Studio（http://127.0.0.1:3737）',
-      desc: '直接作为单个 OpenAI 兼容 Provider 接入，也可以在 MemoryCore Studio 首页访问本机管理台。',
+      title: 'MemoryCore Studio（http://127.0.0.1:3737）',
+      desc: '直接作为单个 OpenAI 兼容 Provider 接入，或点击 MemoryCore Studio 内的「一键接入 ModelHub」。',
       code: `Base URL: ${gw}\nAPI Key:  mh-memorycore-studio\n对话模型:  ${firstAlias}\n抽取模型:  extract-cheap`,
     },
     {
@@ -1974,7 +2161,11 @@ function bindEvents() {
       tab.classList.add('active');
       $(`#panel-${tab.dataset.tab}`).classList.add('active');
       if (tab.dataset.tab === 'ledger') refreshLedger();
-      if (!compact && tab.dataset.tab === 'bindings') autoSyncBindingsOnOpen(true);
+      if (tab.dataset.tab === 'governor') {
+        refreshGovernor();
+        startGovAutoTimer();
+      }
+      if (tab.dataset.tab === 'bindings') autoSyncBindingsOnOpen(true);
       if (tab.dataset.tab === 'settings') refreshAutostartStatus();
     });
   });
@@ -1986,6 +2177,7 @@ function bindEvents() {
   $('#global-refresh-btn').addEventListener('click', async () => {
     await refreshAll();
     if ($('#panel-ledger').classList.contains('active')) await refreshLedger();
+    if ($('#panel-governor')?.classList.contains('active')) await refreshGovernor();
     toast('已刷新', 'ok');
   });
 
@@ -2465,6 +2657,13 @@ function bindEvents() {
     $(sel).addEventListener('change', refreshLedger);
   });
   $('#ledger-refresh-btn').addEventListener('click', refreshLedger);
+  $('#gov-refresh-btn')?.addEventListener('click', refreshGovernor);
+  $('#gov-back-all-btn')?.addEventListener('click', () => selectGovClient('all'));
+  $('#gov-auto-btn')?.addEventListener('click', () => {
+    govAutoRefresh = !govAutoRefresh;
+    $('#gov-auto-btn').textContent = `自动刷新：${govAutoRefresh ? '开' : '关'}`;
+    if (govAutoRefresh) refreshGovernor();
+  });
   $('#ledger-clear-btn').addEventListener('click', async () => {
     if (!confirm('确定清空本地所有月份的用量账本文件吗？此操作不可撤销。')) return;
     try {
@@ -2555,7 +2754,7 @@ function bindEvents() {
       hideAuthGate();
       toast('已解锁 ModelHub 管理台', 'ok');
       await refreshAll();
-      if (!compact) autoSyncBindingsOnOpen(true);
+      autoSyncBindingsOnOpen(true);
     } catch (err) {
       errEl.textContent = err.message || '网络异常';
       errEl.classList.remove('hidden');
@@ -2700,16 +2899,9 @@ async function bootApp() {
   }
   await refreshAll();
   // 打开页面即自动后台同步本机 DSH 会话当前模型与接入状态
-  if (!compact) autoSyncBindingsOnOpen(true);
+  autoSyncBindingsOnOpen(true);
 }
 
-if (compact) {
-  document.querySelectorAll('.tab, .top-metrics .mini-stat').forEach(el => el.classList.add('hidden'));
-  $('#panel-providers').classList.remove('active');
-  $('#panel-bindings').classList.add('active');
-  $('#full-view').classList.remove('hidden');
-  $('#compact-view').classList.add('hidden');
-}
 bindEvents();
 $('#ob-close-btn')?.addEventListener('click', () => finishOnboarding(false));
 $('#ob-skip-btn')?.addEventListener('click', () => finishOnboarding(false));

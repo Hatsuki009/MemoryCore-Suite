@@ -12,9 +12,23 @@ import {
   SALIENCE_LEVELS,
   openMemoryOrgan,
 } from './organ.mjs';
+import {
+  DEFAULT_PERSONA_ID,
+  ensureIsolatedMemoryRoot,
+  normalizePersonaId,
+  readPersona,
+} from './personas.mjs';
 
 /** @type {Map<string, ReturnType<typeof openMemoryOrgan>>} */
 const ORGAN_CACHE = new Map();
+
+/**
+ * 清空隔离角色记忆后驱逐旧 organ 实例缓存。
+ * @param {string} targetRoot
+ */
+export function evictOrganCache(targetRoot) {
+  if (targetRoot) ORGAN_CACHE.delete(targetRoot);
+}
 
 /**
  * 按 memoryRoot 复用同一个 organ 实例（便于同一进程内事件总线与类型注册表共享）。
@@ -27,6 +41,24 @@ function organFor(root) {
     ORGAN_CACHE.set(root, inst);
   }
   return inst;
+}
+
+/**
+ * 当请求显式声明 `isolated: true` 或目标角色卡标记了 `isolated: true` 时，
+ * 自动路由至物理独立目录 `<root>/isolated/<personaId>/`，实现 100% 物理零串库。
+ * @param {string} mainRoot
+ * @param {Record<string, any>} body
+ */
+function resolveTargetOrgan(mainRoot, body) {
+  const pid = normalizePersonaId(body?.personaId);
+  if (!pid || pid === DEFAULT_PERSONA_ID) return organFor(mainRoot);
+  const explicitIso = body?.isolated === true;
+  const card = explicitIso ? null : readPersona(mainRoot, pid);
+  if (explicitIso || card?.isolated === true) {
+    const isoRoot = ensureIsolatedMemoryRoot(mainRoot, pid);
+    if (isoRoot) return organFor(isoRoot);
+  }
+  return organFor(mainRoot);
 }
 
 /**
@@ -98,9 +130,10 @@ export async function handleOrganHttp(req, res, ctx) {
         sendJson(res, 400, { apiVersion: ORGAN_API_VERSION, ok: false, error: '缺少必填字符串字段 text' });
         return true;
       }
-      const out = /** @type {Record<string, any>} */ (organ.remember(body, {
+      const targetOrgan = resolveTargetOrgan(root, body);
+      const out = /** @type {Record<string, any>} */ (targetOrgan.remember(body, {
         personaId: body.personaId,
-        shareFacts: body.shareFacts,
+        shareFacts: body.isolated ? false : body.shareFacts,
         noPromote: body.noPromote,
         sessionTag: body.sessionTag,
         organ: body.organ,
@@ -113,9 +146,11 @@ export async function handleOrganHttp(req, res, ctx) {
 
     if (method === 'POST' && sub === 'recall') {
       const body = (await readJsonBody(req)) || {};
-      const out = organ.recall(String(body.query ?? ''), {
+      const targetOrgan = resolveTargetOrgan(root, body);
+      const out = targetOrgan.recall(String(body.query ?? ''), {
         personaId: body.personaId,
-        shareFactsOverride: body.shareFactsOverride,
+        shareFactsOverride: body.isolated ? false : body.shareFactsOverride,
+        sessionTag: body.sessionTag,
         kind: body.kind,
         scope: body.scope,
         since: body.since,
@@ -137,10 +172,12 @@ export async function handleOrganHttp(req, res, ctx) {
         sendJson(res, 400, { apiVersion: ORGAN_API_VERSION, ok: false, error: '缺少必填字段 query（字符串或字符串数组）' });
         return true;
       }
-      const out = organ.assemble(body, {
+      const targetOrgan = resolveTargetOrgan(root, body);
+      const out = targetOrgan.assemble(body, {
         query: q,
         personaId: body.personaId,
-        shareFactsOverride: body.shareFactsOverride,
+        shareFactsOverride: body.isolated ? false : body.shareFactsOverride,
+        sessionTag: body.sessionTag,
         organ: body.organ,
         kind: body.kind,
         scope: body.scope,

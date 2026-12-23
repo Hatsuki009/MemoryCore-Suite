@@ -125,7 +125,11 @@ export function createOpenAIHand(input) {
           `${baseUrl}/chat/completions`,
           {
             method: 'POST',
-            headers: headers(),
+            headers: {
+              ...headers(),
+              ...(taskEnvelope.sessionId ? { 'x-session-id': encodeURIComponent(taskEnvelope.sessionId).replaceAll('%3A', ':') } : {}),
+              ...(taskEnvelope.personaId ? { 'x-memorycore-persona': taskEnvelope.personaId } : {}),
+            },
             body: JSON.stringify({
               model: input.model,
               stream: false,
@@ -136,6 +140,7 @@ export function createOpenAIHand(input) {
         );
         if (!response.ok) {
           return {
+            noReplay: response.headers?.get?.('x-modelhub-no-replay') === '1' || response.status === 400,
             ok: false,
             error: `上游 HTTP ${response.status}${body?.error?.message ? `：${String(body.error.message)}` : ''}`,
           };

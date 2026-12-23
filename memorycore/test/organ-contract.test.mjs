@@ -32,6 +32,21 @@ describe('memory-core/organ v1.0 基础核心系统调用契约', () => {
     for (const d of dirs) fs.rmSync(d, { recursive: true, force: true });
   });
 
+  it('传入会话标签时仅召回本会话私有记录', () => {
+    const root = makeTempRoot();
+    dirs.push(root);
+    const organ = openMemoryOrgan(root);
+    for (const [sessionTag, text] of [['session:a', '雪山灯塔采用紫色玻璃'], ['session:b', '雪山灯塔旁边有一棵苹果树']]) {
+      assert.ok(organ.remember({ kind: 'work', text }, { sessionTag, noPromote: true, force: true }).ok);
+    }
+    for (const sessionTag of ['session:a', 'session:b']) {
+      const { items } = organ.recall('雪山灯塔', { sessionTag });
+      assert.equal(items.length, 1);
+      assert.ok(items[0].tags.includes(sessionTag));
+    }
+    assert.equal(organ.recall('雪山灯塔', { sessionTag: 'session:c' }).items.length, 0);
+  });
+
   it('导出冻结版本常量与 package.json exports 映射一致', () => {
     assert.equal(ORGAN_API_VERSION, '1.0');
     assert.deepEqual(FIDELITY_LEVELS, ['essence', 'balanced', 'verbatim']);

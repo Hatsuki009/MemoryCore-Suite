@@ -471,6 +471,41 @@ describe('im-gateway 核心契约、QQ 官方 API v2 与微信 iLink 适配器',
     );
   });
 
+  it('专属管理员配对只接受指定 Bot，错投不消耗配对码，重载后仍隔离', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ig-scoped-pair-'));
+    dirs.push(dir);
+    const configPath = path.join(dir, 'config.json');
+    const gw = createImGateway({ stateDir: dir, configPath });
+    const targetAccount = 'wechat-ilink:work';
+    gw.registerAdapter({ id: targetAccount });
+    const ctrl = gw.createControlServer({ port: 0, host: '127.0.0.1' });
+    const addr = await ctrl.start();
+    try {
+      const start = (id) => fetch(addr.url + '/api/v1/im/pair/start', {
+        method: 'POST', body: JSON.stringify({ targetAccount: id, purpose: 'owner' }),
+      });
+      assert.equal((await start('missing')).status, 400);
+      const { code } = await (await start(targetAccount)).json();
+      const deliver = (adapterId) => gw.handleEnvelope({
+        ...createIngressEnvelope({
+          platform: 'wechat', adapter: 'wechat-ilink', officialLevel: 'semi-official',
+          channelType: 'dm', channelId: 'peer', senderId: 'peer', text: '配对 ' + code,
+        }), adapterId,
+      }, async () => {});
+      assert.equal((await deliver('wechat-ilink:other')).paired, false);
+      assert.equal((await deliver('')).paired, false);
+      assert.equal(gw.sessions.isOwner('wechat', 'peer', targetAccount), false);
+      assert.equal((await deliver(targetAccount)).paired, true);
+      const saved = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+      const restored = createSessionController({ stateDir: dir, accountPolicies: saved.accountPolicies });
+      assert.equal(restored.isOwner('wechat', 'peer', targetAccount), true);
+      assert.equal(restored.isOwner('wechat', 'peer', 'wechat-ilink:other'), false);
+      assert.equal(restored.isOwner('wechat', 'peer'), false);
+    } finally {
+      await ctrl.stop();
+    }
+  });
+
   it('Tobs 风格快速配对认主：开启配对码 → 陌生账号发送「配对 <code>」自动成为 Owner 并绑定角色', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ig-pair-'));
     dirs.push(dir);

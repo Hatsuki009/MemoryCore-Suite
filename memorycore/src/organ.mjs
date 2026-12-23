@@ -226,6 +226,7 @@ export function openMemoryOrgan(root, defaults = {}) {
    * @param {{
    *   personaId?: string,
    *   shareFactsOverride?: boolean,
+   *   sessionTag?: string,
    *   kind?: string | string[],
    *   scope?: string,
    *   since?: Date | number | string,
@@ -271,7 +272,13 @@ export function openMemoryOrgan(root, defaults = {}) {
 
     const cfg = readCfg(memoryRoot);
     const lib = loadLibrary(memoryRoot);
-    const pool = filterByPersonaScope(lib.items, personaId, effectivePersona);
+    const visible = filterByPersonaScope(lib.items, personaId, effectivePersona);
+    const sessionTag = String(opts.sessionTag ?? '').trim();
+    const pool = sessionTag ? visible.filter(item => {
+      const tags = Array.isArray(item.tags) ? item.tags : [];
+      const scopes = tags.filter(tag => String(tag).startsWith('session:'));
+      return scopes.length ? scopes.every(tag => tag === sessionTag) : !tags.includes('no-promote');
+    }) : visible;
 
     // 扩大内部候选集再应用时间窗 / kind / minScore / orderBy，避免先截断 topK 漏掉时间窗内条目
     const internalK = Math.max(limit * 4, 40);

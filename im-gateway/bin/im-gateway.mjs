@@ -36,38 +36,56 @@ export async function main() {
   const cfg = JSON.parse(readFileSync(configPath, 'utf8'));
   const stateDir = path.join(ROOT_DIR, 'state');
 
+  let lastQqSig = '';
+  let lastObSig = '';
+  let lastWxSig = '';
+
   /**
    * 热启停/重载 QQ 官方与微信 iLink 适配器（可视化面板保存配置后立即生效，无需重启进程）。
+   * 仅重载配置实际发生变化的通道，避免无谓断开重连与重复刷屏日志。
    * @param {ReturnType<typeof createImGateway>} gateway
    * @param {Record<string, any>} nextCfg
    */
   async function reconcileChannels(gateway, nextCfg) {
-    // 1. QQ 官方 API v2
-    const prevQq = gateway.adapters.get('qq-official');
-    if (prevQq) {
-      prevQq.stop();
-      gateway.adapters.delete('qq-official');
-    }
-    const qCfg = nextCfg.channels?.qqOfficial;
-    if (qCfg?.enabled) {
-      const appId = String(qCfg.appId || process.env[qCfg.appIdEnv || 'QQ_BOT_APP_ID'] || '').trim();
-      const clientSecret = String(qCfg.clientSecret || process.env[qCfg.clientSecretEnv || 'QQ_BOT_CLIENT_SECRET'] || '').trim();
-      if (!appId || !clientSecret) {
-        console.warn('[im-gateway] qqOfficial 已启用，但尚未填写 AppID / ClientSecret');
-      } else {
+    // 1. QQ 官方 API v2（支持多 Bot 并发挂载）
+    const rawQqBots = Array.isArray(nextCfg.channels?.qqBots) && nextCfg.channels.qqBots.length > 0
+      ? nextCfg.channels.qqBots
+      : (nextCfg.channels?.qqOfficial ? [{ id: 'default', ...nextCfg.channels.qqOfficial }] : []);
+    const nextQqSig = JSON.stringify(rawQqBots);
+    if (nextQqSig !== lastQqSig) {
+      lastQqSig = nextQqSig;
+      for (const [key, ad] of [...gateway.adapters.entries()]) {
+        if (key === 'qq-official' || key.startsWith('qq-official:')) {
+          try { ad.stop(); } catch {}
+          gateway.adapters.delete(key);
+        }
+      }
+      for (let i = 0; i < rawQqBots.length; i += 1) {
+        const b = rawQqBots[i];
+        if (!b?.enabled) continue;
+        const botId = String(b.id || (i === 0 ? 'default' : `qq-${i + 1}`)).trim() || `qq-${i + 1}`;
+        const adapterKey = botId === 'default' ? 'qq-official' : `qq-official:${botId}`;
+        const appId = String(b.appId || (botId === 'default' ? process.env[b.appIdEnv || 'QQ_BOT_APP_ID'] : '') || '').trim();
+        const clientSecret = String(b.clientSecret || (botId === 'default' ? process.env[b.clientSecretEnv || 'QQ_BOT_CLIENT_SECRET'] : '') || '').trim();
+        if (!appId || !clientSecret) {
+          console.warn(`[im-gateway] ${adapterKey} 已启用，但尚未填写 AppID / ClientSecret`);
+          continue;
+        }
+        const botName = String(b.name || (i === 0 ? 'QQ Bot #1' : `QQ Bot #${i + 1}`)).trim();
         const qq = createQqOfficialAdapter({
+          adapterId: adapterKey,
           appId,
           clientSecret,
-          sandbox: Boolean(qCfg.sandbox),
-          mode: qCfg.mode === 'webhook' ? 'webhook' : 'ws',
-          isOwner: (id) => gateway.sessions.isOwner('qq', id, 'qq-official'),
-          onEnvelope: (env) => gateway.handleEnvelope(/** @type {any} */ ({ ...env, adapterId: 'qq-official' }), (ctx, text) => qq.sendReply(ctx, text)).then(() => undefined),
+          sandbox: Boolean(b.sandbox),
+          mode: b.mode === 'webhook' ? 'webhook' : 'ws',
+          isOwner: (id) => gateway.sessions.isOwner('qq', id, adapterKey),
+          onEnvelope: (env) => gateway.handleEnvelope(/** @type {any} */ ({ ...env, adapterId: adapterKey, botName }), (ctx, text) => qq.sendReply(ctx, text)).then(() => undefined),
         });
         gateway.registerAdapter(qq);
         try {
           await qq.start();
         } catch (err) {
-          console.warn('[im-gateway] qq-official 启动失败：', err instanceof Error ? err.message : String(err));
+          console.warn(`[im-gateway] ${adapterKey} 启动失败：`, err instanceof Error ? err.message : String(err));
         }
       }
     }
@@ -102,16 +120,19 @@ export async function main() {
       }
     }
 
-    // 3. 微信 iLink Bot（支持多实例并发挂载；半官方，必须 acknowledgeRisk === true）
+    // 3. 微信 iLink Bot（支持多实例并发挂载；仅在微信配置变化时重载，避免无谓断开与重复刷屏）
+    const wxList = Array.isArray(nextCfg.channels?.wechatBots) && nextCfg.channels.wechatBots.length > 0
+      ? nextCfg.channels.wechatBots
+      : (nextCfg.channels?.wechatIlink ? [{ id: 'default', name: '微信 Bot #1', ...nextCfg.channels.wechatIlink }] : []);
+    const nextWxSig = JSON.stringify(wxList);
+    if (nextWxSig === lastWxSig) return;
+    lastWxSig = nextWxSig;
     for (const [key, inst] of [...gateway.adapters.entries()]) {
       if (key === 'wechat-ilink' || key.startsWith('wechat-ilink:')) {
         inst.stop();
         gateway.adapters.delete(key);
       }
     }
-    const wxList = Array.isArray(nextCfg.channels?.wechatBots) && nextCfg.channels.wechatBots.length > 0
-      ? nextCfg.channels.wechatBots
-      : (nextCfg.channels?.wechatIlink ? [{ id: 'default', name: '微信 Bot #1', ...nextCfg.channels.wechatIlink }] : []);
 
     for (const wCfg of wxList) {
       if (!wCfg?.enabled) continue;
@@ -146,7 +167,7 @@ export async function main() {
     ownerPreset: cfg.backend?.ownerPreset || 'standard',
     nonOwnerPreset: cfg.backend?.nonOwnerPreset || 'qq-chat',
     workspaceCwd: cfg.backend?.workspaceCwd || '',
-    openaiBaseUrl: cfg.backend?.openaiBaseUrl || 'http://127.0.0.1:3740/v1',
+    openaiBaseUrl: cfg.backend?.openaiBaseUrl || 'http://127.0.0.1:3738/v1',
     model: cfg.backend?.model || 'chat-fast',
     routerUrl: cfg.backend?.routerUrl || cfg.routerUrl || 'http://127.0.0.1:3742',
     organUrl: cfg.organUrl || 'http://127.0.0.1:3737',

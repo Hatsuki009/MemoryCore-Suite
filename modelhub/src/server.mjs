@@ -7,13 +7,9 @@ import { randomBytes } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { DEFAULT_HOST, DEFAULT_PORT, MAGPIE_ROUTES } from './defaults.mjs';
+import { DEFAULT_HOST, DEFAULT_PORT } from './defaults.mjs';
 import { getVaultStatus, hashPassword, verifyPassword } from './vault.mjs';
 import {
-  aliasesPath,
-  providersPath,
-  saveAliases,
-  saveProviders,
   deleteAlias,
   deleteProvider,
   ensureDataDir,
@@ -29,8 +25,10 @@ import {
 } from './store.mjs';
 import { buildCatalog, buildOpenAiModelsList, resolveRoute } from './router.mjs';
 import { checkLocalAuth, detectRequestContext, handleChatCompletions, handleEmbeddings } from './proxy.mjs';
+import { getGovernorStats } from './governor-bridge.mjs';
 import { handleAnthropicCountTokens, handleAnthropicMessages } from './anthropic.mjs';
 import { listAgyModels, loadAgySessions, upsertSlotRecord } from './agy-upstream.mjs';
+import { listWebChatSessions, refreshWebChatSessions } from './webchat-upstream.mjs';
 import { previewPrivacyMask } from './privacy.mjs';
 import { probeChatEndpoint, probeProvider } from './probe.mjs';
 import { appendLedger, clearLedger, queryLedger } from './ledger.mjs';
@@ -41,7 +39,6 @@ import {
   deleteSession,
   deleteWorkspace,
   discoverLocalContexts,
-  legacyCore,
   loadBindings,
   pullClientModelsToBindings,
   resolveEffectiveBinding,
@@ -186,15 +183,6 @@ export function createModelHubServer(opts = {}) {
   }
   const dataDir = resolve(opts.dataDir ?? join(REPO_ROOT, 'data'));
   ensureDataDir(dataDir);
-  if (opts.magpie && !existsSync(providersPath(dataDir)) && !existsSync(aliasesPath(dataDir))) {
-    saveProviders(dataDir, [{
-      id: 'magpie', name: 'Magpie', baseUrl: 'http://127.0.0.1:3425/v1',
-      models: [...new Set(MAGPIE_ROUTES.map(route => route.model))],
-    }]);
-    saveAliases(dataDir, MAGPIE_ROUTES.map(({ id, name, model }) => ({
-      id, name, targets: [{ providerId: 'magpie', model }],
-    })));
-  }
   // 首次启动即初始化骨架文件，方便用户查看与备份
   loadProviders(dataDir);
   loadAliases(dataDir);
@@ -622,6 +610,13 @@ export function createModelHubServer(opts = {}) {
         }, corsHeaders);
       }
 
+      if (pathname === '/api/governor/stats' && method === 'GET') {
+        return sendJson(res, 200, {
+          ok: true,
+          ...getGovernorStats(process.env),
+        }, corsHeaders);
+      }
+
       // 安全退出接口：默认检查是否有在途模型请求，繁忙时返回 409 绝不打断正在运行的任务
       if (pathname === '/api/admin/shutdown' && method === 'POST') {
         const body = await readJsonBody(req);
@@ -721,16 +716,6 @@ export function createModelHubServer(opts = {}) {
         const aliases = loadAliases(dataDir);
         const addr = server.address();
         const actualPort = typeof addr === 'object' && addr ? addr.port : port;
-        if (urlObj.searchParams.get('view') === 'bindings') {
-          return sendJson(res, 200, {
-            ok: true,
-            health: { version: PKG_VERSION, gatewayUrl: 'http://' + host + ':' + actualPort + '/v1' },
-            providers: providers.map(({ id, name, enabled, models }) => ({ id, name, enabled, models })),
-            aliases: aliases.map(({ id, name, enabled }) => ({ id, name, enabled })),
-            settings: { adminAuth: { enabled: Boolean(settings.adminAuth?.enabled) } },
-            bindings: buildBindingsView(loadBindings(dataDir)),
-          }, corsHeaders);
-        }
         const todayLedger = queryLedger(dataDir, { range: 'today', limit: 1 });
         const weekLedger = queryLedger(dataDir, { range: '7d', limit: 1 });
         return sendJson(res, 200, {
@@ -770,7 +755,7 @@ export function createModelHubServer(opts = {}) {
         const body = await readJsonBody(req);
         const result = discoverLocalContexts(dataDir, {
           dshDir: body?.dshDir || undefined,
-          memorycoreRoot: body?.memorycoreRoot || body?.[legacyCore + 'Root'] || undefined,
+          fishmemRoot: body?.fishmemRoot || undefined,
           includeTemp: Boolean(body?.includeTemp),
           maxSessionsPerWorkspace: body?.maxSessionsPerWorkspace,
         });
@@ -1081,11 +1066,21 @@ export function createModelHubServer(opts = {}) {
       if (pathname === '/api/agy/status' && method === 'GET') {
         const providerId = sanitizeId(urlObj.searchParams.get('providerId') || '');
         const forceRefresh = urlObj.searchParams.get('refresh') === '1';
+        const slotsOnly = urlObj.searchParams.get('slotsOnly') === '1';
+        const sessions = loadAgySessions(dataDir);
+        if (slotsOnly) {
+          return sendJson(res, 200, {
+            ok: true,
+            modelsOk: true,
+            modelsError: '',
+            models: [],
+            slots: sessions.slots || {},
+          }, corsHeaders);
+        }
         const prov = providerId
           ? loadProviders(dataDir).find((p) => p.id === providerId) || null
           : null;
         const modelsRes = await listAgyModels(prov, { forceRefresh });
-        const sessions = loadAgySessions(dataDir);
         return sendJson(res, 200, {
           ok: true,
           modelsOk: modelsRes.ok,
@@ -1115,6 +1110,16 @@ export function createModelHubServer(opts = {}) {
           record,
           slots: sessions.slots || {},
         }, corsHeaders);
+      }
+
+      // --- 网页端桥接（webchat://）已锁定会话与浏览器标签摘要 ---
+      if (pathname === '/api/webchat/sessions' && method === 'GET') {
+        const forceRefresh = urlObj.searchParams.get('refresh') === '1';
+        if (forceRefresh) {
+          const data = await refreshWebChatSessions();
+          return sendJson(res, 200, { ok: true, ...data }, corsHeaders);
+        }
+        return sendJson(res, 200, { ok: true, sessions: listWebChatSessions(), openTabs: [] }, corsHeaders);
       }
 
       // --- 逻辑别名与主备管理 ---

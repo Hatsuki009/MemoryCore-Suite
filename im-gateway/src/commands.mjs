@@ -48,9 +48,13 @@ export function parseImCommand(rawText) {
   const line = extractLastEffectiveLine(rawText);
   if (!line) return null;
 
-  const roleMatch = /^(?:\/role|\/角色)\s+([a-z0-9][a-z0-9_-]{0,39})$/i.exec(line);
+  const roleMatch = /^(?:\/role|\/persona|\/角色)(?:\s+([^\r\n]+))?$/i.exec(line);
   if (roleMatch) {
-    return { kind: 'role', roleId: roleMatch[1].toLowerCase() };
+    const rawArg = String(roleMatch[1] || '').trim();
+    if (!rawArg || /^(?:list|列表|\?)$/i.test(rawArg)) {
+      return { kind: 'role', roleId: '__list__' };
+    }
+    return { kind: 'role', roleId: rawArg };
   }
 
   const factsMatch = /^(?:\/facts|\/共享事实)\s+(on|off|true|false|开|关|开启|关闭)$/i.exec(line);

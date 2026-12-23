@@ -5,7 +5,6 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createGovernorProxy } from '../src/proxy.mjs';
-import { DEFAULT_ASSEMBLE_URL } from '../src/assemble-client.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -45,7 +44,7 @@ const assembleUrl = args['no-assemble']
   : String(
     args['assemble-url']
     || process.env.CG_ASSEMBLE_URL
-    || DEFAULT_ASSEMBLE_URL,
+    || 'http://127.0.0.1:3737/api/v1/organ/assemble_request',
   );
 const assembleTimeoutMs = Number(args['assemble-timeout'] || process.env.CG_ASSEMBLE_TIMEOUT_MS || 800);
 const fidelityBudget = String(args['fidelity-budget'] || process.env.CG_FIDELITY_BUDGET || 'balanced');

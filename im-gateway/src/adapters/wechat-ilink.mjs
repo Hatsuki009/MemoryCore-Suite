@@ -7,6 +7,8 @@ import { assertChannelPolicy, createIngressEnvelope } from '../envelope.mjs';
 import { renderQrSvg } from '../qrcode-svg.mjs';
 
 export const WECHAT_ILINK_DEFAULT_BASE = 'https://ilinkai.weixin.qq.com';
+/** @type {Set<string>} */
+const warnedRiskAdapters = new Set();
 export const WECHAT_ILINK_RISK_NOTICE =
   '当前微信通道使用腾讯面向 OpenClaw 提供的 iLink Bot HTTP/JSON 长轮询协议（ilinkai.weixin.qq.com），' +
   '无需 PC 客户端 Hook，但属于受限/半官方通道，存在上游策略变更、限流或会话过期（-14）风险。' +
@@ -307,6 +309,9 @@ export function createWechatIlinkAdapter(opts) {
     }
   }
 
+  let lastWarnMsg = '';
+  let lastWarnAt = 0;
+
   async function pollLoop() {
     while (running) {
       try {
@@ -319,7 +324,12 @@ export function createWechatIlinkAdapter(opts) {
         if (/abort/i.test(msg)) continue;
         status = 'degraded';
         lastError = msg;
-        logger.warn(`[wechat-ilink] 轮询抖动（${backoffMs}ms 后退避重试）：${msg}`);
+        const nowMs = Date.now();
+        if (msg !== lastWarnMsg || nowMs - lastWarnAt >= 60_000) {
+          logger.warn(`[${adapterId}] 轮询抖动（${backoffMs}ms 后退避重试）：${msg}`);
+          lastWarnMsg = msg;
+          lastWarnAt = nowMs;
+        }
         await new Promise((resolve) => setTimeout(resolve, backoffMs));
         backoffMs = Math.min(60_000, backoffMs * 2);
       }
@@ -385,7 +395,10 @@ export function createWechatIlinkAdapter(opts) {
     pollOnce,
     sendReply,
     start() {
-      logger.warn(`[${adapterId}][风险提示] ${WECHAT_ILINK_RISK_NOTICE}`);
+      if (!warnedRiskAdapters.has(adapterId)) {
+        warnedRiskAdapters.add(adapterId);
+        logger.warn(`[${adapterId}][风险提示] ${WECHAT_ILINK_RISK_NOTICE}`);
+      }
       if (!botToken) {
         status = 'reauth_required';
         return;

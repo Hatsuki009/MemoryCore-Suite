@@ -9,7 +9,7 @@ import { clearExternalOrgansCache, inspectExternalOrgans, notifyExternalOrgansWr
 import { personaTagOf } from './personas.mjs';
 import { loadLibrary } from './store.mjs';
 
-export const PERSONA_CMD_LINE = /^\/persona(?:\s+(?:list|\?|reset|\S+))?$/i;
+export const PERSONA_CMD_LINE = /^\/(?:persona|角色)(?:\s+(?:list|列表|\?|reset|重置|[^\r\n]+))?$/i;
 export const MODEL_CMD_LINE = /^\/model(?:\s+(?:list(?:\s+\S+)?|status|\?|reset|default|clear|off|\S+))?$/i;
 export const SKILL_CMD_LINE = /^\/skill(?:\s+(?:list|off|reset|\?|\S+))?$/i;
 export const MARK_CMD_LINE = /^\/(?:mark|记住|m)(?:$|\s+[^\r\n]+)$/i;
@@ -81,10 +81,10 @@ function extractCommandCandidate(text, lineRe) {
 export function parsePersonaCommand(text) {
   const s = extractCommandCandidate(text, PERSONA_CMD_LINE);
   if (!s) return null;
-  if (/^\/persona(?:\s+(?:list|\?))?$/i.test(s)) return { action: 'list' };
-  if (/^\/persona\s+reset$/i.test(s)) return { action: 'reset' };
-  const m = s.match(/^\/persona\s+(\S+)$/i);
-  if (m) return { action: 'set', rawId: m[1] };
+  if (/^\/(?:persona|角色)(?:\s+(?:list|列表|\?))?$/i.test(s)) return { action: 'list' };
+  if (/^\/(?:persona|角色)\s+(?:reset|重置)$/i.test(s)) return { action: 'reset' };
+  const m = s.match(/^\/(?:persona|角色)\s+([^\r\n]+)$/i);
+  if (m) return { action: 'set', rawId: m[1].trim() };
   return null;
 }
 

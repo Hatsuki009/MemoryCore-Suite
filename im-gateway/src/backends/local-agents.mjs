@@ -156,6 +156,7 @@ export function parseCodexJsonl(stdout) {
   if (!clean) return { sessionId: '', content: '' };
   let sessionId = '';
   let lastText = '';
+  let finalAnswerText = '';
   const lines = clean.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   let parsedAnyJson = false;
 
@@ -168,10 +169,15 @@ export function parseCodexJsonl(stdout) {
       if (typeof ev.session_id === 'string' && ev.session_id) sessionId = ev.session_id;
       const item = ev.item && typeof ev.item === 'object' ? ev.item : null;
       if (item && (item.type === 'agent_message' || item.type === 'assistant_message' || item.type === 'message')) {
-        if (typeof item.text === 'string' && item.text.trim()) lastText = item.text.trim();
-        else if (typeof item.content === 'string' && item.content.trim()) lastText = item.content.trim();
-      } else if (typeof ev.result === 'string' && ev.result.trim()) {
-        lastText = ev.result.trim();
+        const rawTxt = typeof item.text === 'string' ? item.text : (typeof item.content === 'string' ? item.content : '');
+        const txt = rawTxt.replace(/[\u200b-\u200d\ufeff]/g, '').trim();
+        if (txt) {
+          lastText = txt;
+          if (item.phase === 'final_answer') finalAnswerText = txt;
+        }
+      } else if (typeof ev.result === 'string') {
+        const txt = ev.result.replace(/[\u200b-\u200d\ufeff]/g, '').trim();
+        if (txt) lastText = txt;
       }
     } catch {
       /* ignore non-json line */
@@ -179,7 +185,7 @@ export function parseCodexJsonl(stdout) {
   }
   return {
     sessionId,
-    content: lastText || (parsedAnyJson ? '' : clean),
+    content: finalAnswerText || lastText || (parsedAnyJson ? '' : clean),
   };
 }
 
@@ -227,16 +233,22 @@ export function parseWorkbuddyOutput(stdout) {
 function execSafe(executable, args, opts = {}) {
   return new Promise((resolve, reject) => {
     const isBatch = IS_WIN && /\.(?:cmd|bat)$/i.test(executable);
+    const hasStdin = typeof opts.stdinText === 'string' && opts.stdinText.length > 0;
     const child = spawn(executable, args, {
       cwd: opts.cwd || process.cwd(),
       shell: isBatch,
       windowsHide: true,
-      stdio: ['ignore', 'pipe', 'pipe'],
+      stdio: [hasStdin ? 'pipe' : 'ignore', 'pipe', 'pipe'],
     });
+    if (hasStdin && child.stdin) {
+      child.stdin.on('error', () => { /* ignore EPIPE */ });
+      child.stdin.end(opts.stdinText, 'utf8');
+    }
     let stdout = '';
     let stderr = '';
+    let lineBuf = '';
     let settled = false;
-    const timeoutMs = Math.max(5_000, Number(opts.timeoutMs ?? 240_000));
+    const timeoutMs = Math.max(5_000, Number(opts.timeoutMs ?? 600_000));
 
     const finish = (/** @type {Error | null} */ err, /** @type {number | null} */ code = null) => {
       if (settled) return;
@@ -271,8 +283,20 @@ function execSafe(executable, args, opts = {}) {
     }, timeoutMs);
 
     child.stdout?.on('data', (chunk) => {
-      stdout += String(chunk);
+      const s = String(chunk);
+      stdout += s;
       if (stdout.length > 512_000) stdout = stdout.slice(-512_000);
+      if (typeof opts.onStdoutLine === 'function') {
+        lineBuf += s;
+        const parts = lineBuf.split(/\r?\n/);
+        lineBuf = parts.pop() || '';
+        for (const ln of parts) {
+          const cleanLn = ln.replace(ANSI_RE, '').trim();
+          if (cleanLn) {
+            try { opts.onStdoutLine(cleanLn); } catch { /* ignore */ }
+          }
+        }
+      }
     });
     child.stderr?.on('data', (chunk) => {
       stderr += String(chunk);
@@ -295,7 +319,7 @@ function execSafe(executable, args, opts = {}) {
  */
 export function createLocalAgentRunner(opts = {}) {
   let defaultCwd = opts.defaultCwd || WORKAREA_DIR;
-  const defaultTimeoutMs = Math.max(10_000, Number(opts.timeoutMs ?? 240_000));
+  const defaultTimeoutMs = Math.max(10_000, Number(opts.timeoutMs ?? 600_000));
   const runner = opts.runner ?? execSafe;
   const sessionsFile = opts.stateDir ? path.join(path.resolve(opts.stateDir), 'agent-sessions.json') : '';
   const sessionMap = sessionsFile ? readSessionsMap(sessionsFile) : {};
@@ -310,15 +334,29 @@ export function createLocalAgentRunner(opts = {}) {
    * @param {{ prompt: string, cwd: string, isOwner: boolean, resumeSessionId?: string }} params
    */
   function buildArgs(agentId, params) {
+    const modelFlag = typeof params.model === 'string' && params.model.trim() ? params.model.trim() : '';
+    const permMode = String(params.permissionMode || '').trim().toLowerCase();
     if (agentId === 'codex') {
+      const useStdin = params.useStdin === true;
+      const promptArg = useStdin ? '-' : params.prompt;
+      const autoApproveArgs = useStdin ? ['-c', 'approval_policy="never"'] : [];
       if (params.resumeSessionId) {
-        return ['exec', 'resume', '--json', params.resumeSessionId, params.prompt];
+        const args = ['exec', 'resume', '--json', ...autoApproveArgs];
+        if (modelFlag) args.push('-m', modelFlag);
+        args.push(params.resumeSessionId, promptArg);
+        return args;
       }
-      const sandbox = params.isOwner ? 'workspace-write' : 'read-only';
-      return ['exec', '--json', '--skip-git-repo-check', '-s', sandbox, '-C', params.cwd, params.prompt];
+      let sandbox = params.isOwner ? 'workspace-write' : 'read-only';
+      if (permMode === 'read-only') sandbox = 'read-only';
+      else if (permMode === 'workspace-write' && params.isOwner) sandbox = 'workspace-write';
+      else if (permMode === 'full-access' && params.isOwner) sandbox = 'danger-full-access';
+      const args = ['exec', '--json', '--skip-git-repo-check', ...autoApproveArgs, '-s', sandbox, '-C', params.cwd];
+      if (modelFlag) args.push('-m', modelFlag);
+      args.push(promptArg);
+      return args;
     }
     if (agentId === 'workbuddy') {
-      const perm = params.isOwner ? 'acceptEdits' : 'plan';
+      const perm = (permMode === 'read-only' || !params.isOwner) ? 'plan' : 'acceptEdits';
       const args = ['-p', '--output-format', 'json', '--permission-mode', perm];
       if (params.resumeSessionId) args.push('--resume', params.resumeSessionId);
       args.push(params.prompt);
@@ -370,16 +408,47 @@ export function createLocalAgentRunner(opts = {}) {
     const existingId = mapKey ? (sessionMap[mapKey]?.clientSessionId || '') : '';
 
     const runOnce = async (/** @type {string} */ resumeSessionId) => {
+      // 真实 Windows/POSIX 执行 codex 时一律通过 stdin ('-') 喂入 prompt，彻底规避 cmd.exe 管道符/换行截断；保留自定义 mock runner 兼容旧单测。
+      const useStdin = agentId === 'codex' && !opts.runner;
       const args = buildArgs(agentId, {
         prompt,
         cwd,
         isOwner: req.isOwner === true,
         resumeSessionId: resumeSessionId || undefined,
+        model: typeof req.model === 'string' ? req.model.trim() : '',
+        permissionMode: typeof req.permissionMode === 'string' ? req.permissionMode.trim() : '',
+        useStdin,
       });
+      const onStdoutLine = typeof req.onTrace === 'function'
+        ? (/** @type {string} */ ln) => {
+          if (agentId !== 'codex' || !ln.startsWith('{')) return;
+          try {
+            const ev = JSON.parse(ln);
+            if (ev.type === 'thread.started') {
+              req.onTrace({ kind: 'stage', text: 'Codex 会话已连接，开始分析任务…' });
+              return;
+            }
+            const item = ev.item && typeof ev.item === 'object' ? ev.item : null;
+            if (!item) return;
+            if (item.type === 'reasoning') {
+              const txt = String(item.text || item.summary || '').replace(/[\u200b-\u200d\ufeff]/g, '').trim();
+              if (txt) req.onTrace({ kind: 'thought', text: txt.slice(0, 1200) });
+            } else if (item.type === 'command_execution' || item.type === 'shell_call' || item.type === 'tool_call') {
+              const cmd = String(item.command || item.name || item.tool_name || '').trim();
+              if (cmd) req.onTrace({ kind: 'tool', text: cmd.slice(0, 240) });
+            } else if (item.type === 'agent_message') {
+              const txt = String(item.text || item.content || '').replace(/[\u200b-\u200d\ufeff]/g, '').trim();
+              if (txt) req.onTrace({ kind: item.phase === 'final_answer' ? 'reply' : 'thought', text: txt.slice(0, 800) });
+            }
+          } catch { /* ignore non-json line */ }
+        }
+        : undefined;
       const res = await runner(info.executable, args, {
         cwd,
         timeoutMs: req.timeoutMs ?? defaultTimeoutMs,
         signal: req.signal,
+        ...(useStdin ? { stdinText: prompt } : {}),
+        ...(onStdoutLine ? { onStdoutLine } : {}),
       });
       const rawOut = String(res.stdout || '').replace(ANSI_RE, '').trim();
       const rawErr = String(res.stderr || '').replace(ANSI_RE, '').trim();
@@ -413,6 +482,7 @@ export function createLocalAgentRunner(opts = {}) {
       sessionMap[mapKey] = {
         clientSessionId: out.sessionId,
         cwd,
+        ...(typeof req.model === 'string' && req.model.trim() ? { model: req.model.trim() } : (sessionMap[mapKey]?.model ? { model: sessionMap[mapKey].model } : {})),
         updatedAt: new Date().toISOString(),
       };
       persistSessions();

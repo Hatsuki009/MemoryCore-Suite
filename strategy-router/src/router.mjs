@@ -374,6 +374,7 @@ export function createStrategyRouter(input) {
       }
       if (!result || result.ok !== true) {
         failures.push(`${hand.id}: ${result?.error ? String(result.error) : 'execute 返回失败'}`);
+        if (result?.noReplay) break;
         continue;
       }
 

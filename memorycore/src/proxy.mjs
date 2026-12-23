@@ -418,8 +418,20 @@ export function createMemoryProxy(opts = {}) {
       return;
     }
 
-    const pid = normalizePersonaId(cmd.rawId);
-    const target = pid ? readPersona(root, pid) : null;
+    const rawQuery = String(cmd.rawId || '').trim();
+    const rawLower = rawQuery.toLowerCase();
+    let pid = normalizePersonaId(rawQuery);
+    let target = pid ? readPersona(root, pid) : null;
+    if (!target && rawQuery) {
+      const allP = listPersonas(root);
+      const exact = allP.find((p) => String(p.id || '').toLowerCase() === rawLower || String(p.name || '').trim().toLowerCase() === rawLower);
+      const fuzzy = !exact ? allP.filter((p) => String(p.name || '').toLowerCase().includes(rawLower)) : [];
+      const matched = exact || (fuzzy.length === 1 ? fuzzy[0] : null);
+      if (matched) {
+        pid = matched.id;
+        target = readPersona(root, pid);
+      }
+    }
     if (!pid || !target) {
       const content =
         `[memorycore] 找不到角色「${cmd.rawId}」。\n`

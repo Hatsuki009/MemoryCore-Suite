@@ -2,17 +2,22 @@
 
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
+import { readQqStatus } from './qq-status.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseImCommand } from './commands.mjs';
+import { classifyIntentRoute } from './intent-gate.mjs';
 import { createDshEngine } from './backends/dsh-engine.mjs';
 import { createLocalAgentRunner } from './backends/local-agents.mjs';
-import { formatImReply, redactOutboundText } from './redact.mjs';
+import { formatImReply, redactOutboundText, splitImReplyChunks } from './redact.mjs';
 import { createRoomEngine } from './room-engine.mjs';
 import { createSessionController } from './session-controller.mjs';
 
 const CONSOLE_HTML_PATH = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 'console.html');
 const ROOM_HTML_PATH = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 'room.html');
+let cachedAgyModels = [];
+let cachedAgyModelsAt = 0;
 
 /**
  * @param {string} filePath
@@ -98,7 +103,7 @@ function sendJson(res, status, data) {
  * }} opts
  */
 export function createImGateway(opts) {
-  const VALID_ENGINES = new Set(['dsh', 'codex', 'workbuddy', 'qoder', 'openai-compat', 'strategy-router']);
+  const VALID_ENGINES = new Set(['dsh', 'agy', 'codex', 'workbuddy', 'qoder', 'openai-compat', 'strategy-router']);
   let backendMode = opts.backendMode && VALID_ENGINES.has(opts.backendMode)
     ? opts.backendMode
     : (VALID_ENGINES.has(opts.initialConfig?.backend?.mode)
@@ -108,7 +113,7 @@ export function createImGateway(opts) {
   let ownerPreset = String(opts.ownerPreset || opts.initialConfig?.backend?.ownerPreset || 'standard');
   let nonOwnerPreset = String(opts.nonOwnerPreset || opts.initialConfig?.backend?.nonOwnerPreset || 'qq-chat');
   let workspaceCwd = String(opts.workspaceCwd || opts.initialConfig?.backend?.workspaceCwd || '');
-  let openaiBaseUrl = trimSlash(opts.openaiBaseUrl || opts.initialConfig?.backend?.openaiBaseUrl || 'http://127.0.0.1:3740/v1');
+  let openaiBaseUrl = trimSlash(opts.openaiBaseUrl || opts.initialConfig?.backend?.openaiBaseUrl || 'http://127.0.0.1:3738/v1');
   let defaultModel = String(opts.model || opts.initialConfig?.backend?.model || 'chat-fast');
   const openaiApiKey = String(opts.openaiApiKey || process.env.IM_GATEWAY_API_KEY || '');
   let routerUrl = trimSlash(opts.routerUrl || opts.initialConfig?.backend?.routerUrl || 'http://127.0.0.1:3742');
@@ -165,6 +170,101 @@ export function createImGateway(opts) {
 
   /** @type {Map<string, any>} */
   const adapters = new Map();
+  /** @type {Map<string, number>} 刚在本地切换过角色、需在下一轮强制把新角色设定同步给网页端的会话键 */
+  const pendingPersonaSync = new Map();
+  /** @type {Map<string, { id: string, bindingKey: string, adapterId: string, platform: string, channelId: string, botName: string, peerLabel: string, engine: string, engineLabel: string, startedAt: number, preview: string }>} 正在执行中的实时任务 */
+  const inFlightTasks = new Map();
+  /** @type {Map<string, AbortController>} 在途任务中止控制器 */
+  const inFlightControllers = new Map();
+  /** @type {Map<string, { chunks: string[], replyId: string, savedAt: number, engineLabel: string }>} QQ 5 分钟 msg_id 过期后的待取回完整结果信箱 */
+  const pendingDeliveries = new Map();
+  /** @type {Map<string, { bindingKey: string, ok: boolean, replyId: string, completedAt: number, engineLabel: string, undelivered: boolean }>} 最近一次完成状态（供控制台显示直达链接） */
+  const recentCompleted = new Map();
+  const ENGINE_HUMAN_NAMES = {
+    agy: '反重力',
+    codex: 'Codex',
+    dsh: 'DSH',
+    workbuddy: 'WorkBuddy',
+    qoder: 'Qoder',
+    'openai-compat': '网页端/云端模型',
+    'strategy-router': '本地工作台',
+  };
+  /**
+   * 探活本地 strategy-router (3742)，未启动时自动后台拉起并短暂等待就绪。
+   */
+  async function ensureStrategyRouterReady() {
+    try {
+      const r = await fetchFn(`${routerUrl}/health`, { signal: AbortSignal.timeout(1200) });
+      if (r.ok) return true;
+    } catch { /* not running */ }
+    try {
+      const { spawn } = await import('node:child_process');
+      const srBin = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'strategy-router', 'bin', 'strategy-router.mjs');
+      if (!existsSync(srBin)) return false;
+      const child = spawn(process.execPath, [srBin, '--port', '3742'], {
+        detached: true,
+        windowsHide: true,
+        stdio: 'ignore',
+      });
+      child.unref();
+      for (let i = 0; i < 12; i += 1) {
+        await new Promise((res) => setTimeout(res, 250));
+        try {
+          const r2 = await fetchFn(`${routerUrl}/health`, { signal: AbortSignal.timeout(800) });
+          if (r2.ok) return true;
+        } catch { /* wait */ }
+      }
+    } catch { /* ignore */ }
+    return false;
+  }
+
+  function needsFallbackTo3742(resObj) {
+    if (!resObj) return true;
+    const text = String(resObj.content || resObj.error || '');
+    if (!resObj.ok) return true;
+    return /(?:需要登录|未登录|未检测到本机浏览器|未找到已打开的|无法连接浏览器|人机验证)/i.test(text);
+  }
+
+  const replyHistoryPath = opts.stateDir ? path.join(opts.stateDir, 'reply-history.jsonl') : '';
+  /** @type {Map<string, { id: string, at: string, platform: string, botName: string, peerLabel: string, engine: string, model: string, roleId: string, prompt: string, text: string }>} 持久化会话记录（最多 200 条） */
+  const fullReplyStore = new Map();
+  if (replyHistoryPath && existsSync(replyHistoryPath)) {
+    try {
+      const lines = readFileSync(replyHistoryPath, 'utf8').split(/\r?\n/).filter(Boolean).slice(-200);
+      for (const ln of lines) {
+        const rec = JSON.parse(ln);
+        if (rec?.id) fullReplyStore.set(rec.id, rec);
+      }
+    } catch { /* ignore corrupted history */ }
+  }
+  function saveFullReply(text, roleId, meta = {}) {
+    const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    const rec = {
+      id,
+      at: new Date().toISOString(),
+      platform: String(meta.platform || ''),
+      botName: String(meta.botName || ''),
+      peerLabel: String(meta.peerLabel || ''),
+      engine: String(meta.engine || ''),
+      model: String(meta.model || ''),
+      roleId: String(roleId || 'default'),
+      prompt: String(meta.prompt || '').slice(0, 600),
+      text: String(text || ''),
+    };
+    fullReplyStore.set(id, rec);
+    while (fullReplyStore.size > 200) {
+      const oldest = fullReplyStore.keys().next().value;
+      if (oldest) fullReplyStore.delete(oldest);
+      else break;
+    }
+    if (replyHistoryPath) {
+      try {
+        mkdirSync(path.dirname(replyHistoryPath), { recursive: true });
+        writeFileSync(replyHistoryPath, [...fullReplyStore.values()].map((x) => JSON.stringify(x)).join('\n') + '\n', 'utf8');
+      } catch { /* ignore */ }
+    }
+    return id;
+  }
   /** @type {Map<string, string>} key = `${platform}:${channelId}` -> pending taskId */
   const pendingConfirmTasks = new Map();
 
@@ -178,6 +278,48 @@ export function createImGateway(opts) {
    * 归一化多微信 Bot 配置列表（向后兼容旧版单 wechatIlink 配置）。
    * @param {Record<string, any> | undefined} channels
    */
+  /**
+   * 规范化 QQ 开放平台多 Bot 列表（兼容单实例 channels.qqOfficial）。
+   * @param {Record<string, any> | undefined} channels
+   */
+  function normalizeQqBots(channels) {
+    const rawList = Array.isArray(channels?.qqBots) ? channels.qqBots : null;
+    const qq = channels?.qqOfficial || {};
+    const envSecret = process.env[qq.clientSecretEnv || 'QQ_BOT_CLIENT_SECRET'] || '';
+    const envAppId = process.env[qq.appIdEnv || 'QQ_BOT_APP_ID'] || '';
+    if (rawList && rawList.length > 0) {
+      return rawList.map((b, idx) => {
+        const id = String(b?.id || (idx === 0 ? 'default' : `qq-${idx + 1}`)).trim() || `qq-${idx + 1}`;
+        const appId = String(b?.appId || (id === 'default' ? envAppId : '') || '').trim();
+        const clientSecret = String(b?.clientSecret || (id === 'default' ? envSecret : '') || '').trim();
+        return {
+          id,
+          name: String(b?.name || (idx === 0 ? 'QQ Bot #1' : `QQ Bot #${idx + 1}`)).trim(),
+          enabled: Boolean(b?.enabled),
+          officialLevel: 'official',
+          mode: b?.mode === 'webhook' ? 'webhook' : 'ws',
+          sandbox: Boolean(b?.sandbox),
+          appId,
+          clientSecret,
+          hasClientSecret: Boolean(clientSecret),
+        };
+      });
+    }
+    const appId = String(qq.appId || envAppId || '').trim();
+    const clientSecret = String(qq.clientSecret || envSecret || '').trim();
+    return [{
+      id: 'default',
+      name: String(qq.name || 'QQ Bot #1'),
+      enabled: Boolean(qq.enabled),
+      officialLevel: 'official',
+      mode: qq.mode === 'webhook' ? 'webhook' : 'ws',
+      sandbox: Boolean(qq.sandbox),
+      appId,
+      clientSecret,
+      hasClientSecret: Boolean(clientSecret),
+    }];
+  }
+
   function normalizeWechatBots(channels) {
     const rawList = Array.isArray(channels?.wechatBots) ? channels.wechatBots : null;
     if (rawList && rawList.length > 0) {
@@ -232,9 +374,10 @@ export function createImGateway(opts) {
     // 优先检查 Tobs 风格快速配对码（支持「配对 1234」、「pair 1234」或直接发 4 位纯数字「1234」；已放行账号也可借此把群或特定账号加入专属列表）
     const pairMatch = /^(?:(?:配对|绑定|pair|bind)\s+)?#?(\d{4,6})$/i.exec(enriched.text.trim());
     if (pairingState.active && Date.now() <= pairingState.expiresAt && pairMatch && pairMatch[1] === pairingState.code) {
-      const targetAcc = pairingState.targetAccount && pairingState.targetAccount !== '__global__'
-        ? pairingState.targetAccount
-        : (adapterId && pairingState.targetAccount === '__auto__' ? adapterId : '__global__');
+      const targetAcc = pairingState.targetAccount === '__auto__' ? adapterId : pairingState.targetAccount;
+      if (!targetAcc || (targetAcc !== '__global__' && targetAcc !== adapterId)) {
+        return { handled: true, paired: false, reason: 'account_mismatch' };
+      }
       const purpose = pairingState.purpose || 'owner';
       const wl = sessions.getWhitelist();
       const targetId = purpose === 'allow_group' ? enriched.channelId : enriched.senderId;
@@ -288,7 +431,7 @@ export function createImGateway(opts) {
         at: new Date().toISOString(),
       });
       pairingState.active = false;
-      const purposeLabel = purpose === 'owner' ? '管理员（Owner）' : (purpose === 'allow_group' ? '群聊白名单' : '私聊白名单');
+      const purposeLabel = purpose === 'owner' ? (targetAcc === '__global__' ? '管理员（Owner）' : '专属管理员') : (purpose === 'allow_group' ? '群聊白名单' : '私聊白名单');
       const scopeLabel = targetAcc === '__global__' ? '全局默认' : `账号 ${targetAcc}`;
       await sendReply(
         enriched.replyContext,
@@ -334,22 +477,33 @@ export function createImGateway(opts) {
       return { handled: false, reason: 'denied' };
     }
 
-    const channelKey = `${enriched.platform}:${enriched.channelId}`;
+    const channelKey = JSON.stringify([enriched.platform, adapterId, enriched.channelType, enriched.channelId]);
     const cmd = parseImCommand(enriched.text);
 
     if (cmd) {
       if (cmd.kind === 'role') {
         try {
           const personas = await fetchPersonas();
-          const target = personas.find((/** @type {Record<string, any>} */ p) => p.id === cmd.roleId);
+          if (cmd.roleId === '__list__') {
+            const cur = sessions.getBinding(enriched).activeRoleId || 'default';
+            const lines = personas.map((/** @type {Record<string, any>} */ p) => `${p.id === cur ? '▶ ' : '  '}${p.name} (${p.id})`).join('\n');
+            await sendReply(enriched.replyContext, `当前可用角色（发 /persona <代号或中文名> 切换）：\n${lines}`);
+            return { handled: true, command: 'role', ok: true };
+          }
+          const q = String(cmd.roleId || '').trim();
+          const qLow = q.toLowerCase();
+          const exact = personas.find((/** @type {Record<string, any>} */ p) => String(p.id || '').toLowerCase() === qLow || String(p.name || '').trim().toLowerCase() === qLow);
+          const fuzzy = !exact ? personas.filter((/** @type {Record<string, any>} */ p) => String(p.name || '').toLowerCase().includes(qLow)) : [];
+          const target = exact || (fuzzy.length === 1 ? fuzzy[0] : null);
           if (!target) {
-            const avail = personas.map((/** @type {Record<string, any>} */ p) => p.id).join(', ') || 'default';
+            const avail = personas.map((/** @type {Record<string, any>} */ p) => `${p.name}(${p.id})`).join('、') || 'default';
             await sendReply(enriched.replyContext, `未找到角色「${cmd.roleId}」。可用角色：${avail}`);
             return { handled: true, command: 'role', ok: false };
           }
           const next = sessions.switchRole(enriched, target.id, { defaultShareFacts: target.shareFacts });
+          pendingPersonaSync.set(channelKey, next.epoch);
           const modeLabel = next.shareFacts ? '开启（共享全局事实）' : '关闭（严格隔离）';
-          const reply = `已切换角色：${target.name}（${target.id}）\n共享事实：${modeLabel}\n会话轮次已重置（epoch=${next.epoch}）`;
+          const reply = `✅ 已在本地切换角色：${target.name}（${target.id}）\n共享事实：${modeLabel}\n会话轮次已重置（epoch=${next.epoch}），下一句将自动把新角色设定同步给云端/网页端（指令本身未发往云端）。`;
           await sendReply(enriched.replyContext, reply);
           sessions.recordAudit({
             platform: enriched.platform,
@@ -412,15 +566,18 @@ export function createImGateway(opts) {
             maxTurns: 4,
           });
           const seatsText = room.seats.map((s) => `${s.name}(${s.model})`).join(' × ');
-          const summary = formatImReply(
+          const summaryChunks = splitImReplyChunks(
             `💬 多模型讨论室已完成（${room.turnCount} 轮 · ${seatsText}）\n\n${consensus}\n\n完整记录可在本地查看：http://127.0.0.1:3737/ext/im-gateway/room`,
             {
-              maxChars: 1500,
+              chunkChars: 1800,
+              maxChunks: 5,
               shareFacts: sessions.getBinding(enriched).shareFacts,
               channelType: enriched.channelType,
             },
           );
-          await sendReply(enriched.replyContext, summary);
+          for (const part of summaryChunks) {
+            await sendReply(enriched.replyContext, part);
+          }
           return { handled: true, command: 'room', ok: true, roomId: room.id };
         } catch (err) {
           await sendReply(enriched.replyContext, `多模型讨论室执行失败：${err instanceof Error ? err.message : String(err)}`);
@@ -456,15 +613,19 @@ export function createImGateway(opts) {
             prompt: cmd.prompt,
             isOwner: true,
           });
-          const formatted = formatImReply(
+          const agentChunks = splitImReplyChunks(
             `[${out.label} · ${Math.round(out.latencyMs / 100) / 10}s]\n${out.content}`,
             {
-              maxChars: 1500,
+              chunkChars: 1800,
+              maxChunks: 5,
               shareFacts: sessions.getBinding(enriched).shareFacts,
               channelType: enriched.channelType,
             },
           );
-          await sendReply(enriched.replyContext, formatted);
+          for (const part of agentChunks) {
+            await sendReply(enriched.replyContext, part);
+          }
+          const formatted = agentChunks.join('\n');
           sessions.recordAudit({
             platform: enriched.platform,
             channelType: enriched.channelType,
@@ -534,21 +695,225 @@ export function createImGateway(opts) {
       }
     }
 
-    // 常规消息：优先采用该会话独立绑定的 clientEngine，否则走全局 backendMode（支持 dsh / codex / workbuddy / qoder / openai-compat / strategy-router）
+    // 常规消息：优先本地 0 Token 拦截 /结果 /取回（秒取超 5 分钟未自动弹出的长任务结果）
+    const scopedChEarly = adapterId
+      ? [enriched.channelType, adapterId, enriched.channelId].map(encodeURIComponent).join(':')
+      : enriched.channelId;
+    const earlyBindingKey = `${enriched.platform}:${scopedChEarly}`;
+    if (/^\/(?:结果|取回|result)$/i.test(String(enriched.text || '').trim())) {
+      const pendingBox = pendingDeliveries.get(earlyBindingKey);
+      if (pendingBox && Array.isArray(pendingBox.chunks) && pendingBox.chunks.length) {
+        for (const part of pendingBox.chunks) {
+          await sendReply(enriched.replyContext, part);
+        }
+        pendingDeliveries.delete(earlyBindingKey);
+        const rec = recentCompleted.get(earlyBindingKey);
+        if (rec) rec.undelivered = false;
+        return { handled: true, command: 'result', ok: true };
+      }
+      const running = [...inFlightTasks.values()].find((t) => t.bindingKey === earlyBindingKey);
+      if (running) {
+        const sec = Math.max(1, Math.round((Date.now() - running.startedAt) / 1000));
+        await sendReply(enriched.replyContext, `⏳ 当前仍有任务正在通过 ${running.engineLabel} 处理中（已运行 ${sec}s），完成后可再发「/结果」取回。`);
+        return { handled: true, command: 'result', ok: true };
+      }
+      await sendReply(enriched.replyContext, '当前没有待取回的长任务结果。');
+      return { handled: true, command: 'result', ok: true };
+    }
+
+    // 常规消息：双轨路由（💬 日常轨 + 🛠️ 工作轨 + 0 Token 本地意图分流闸门），同时自动继承 bot-default 预设
     const { binding, sessionId, sessionTag } = sessions.resolveSessionCoords(enriched);
-    const activeEngine = binding.clientEngine && VALID_ENGINES.has(binding.clientEngine)
-      ? binding.clientEngine
-      : backendMode;
+    const incomingBotName = String(/** @type {any} */ (enriched).botName || '').trim();
+    if (incomingBotName && binding.botName !== incomingBotName) {
+      sessions.setDisplayMeta(enriched, { botName: incomingBotName });
+    }
+    const botDefaultBinding = adapterId
+      ? sessions.listBindings()[`${enriched.platform}:bot-default:${adapterId}`] || null
+      : null;
+    const hasExplicitRoute = Boolean(binding.clientEngine || binding.model);
+    const effClientEngine = hasExplicitRoute
+      ? (binding.clientEngine || '')
+      : (botDefaultBinding?.clientEngine || '');
+    const effChatModel = hasExplicitRoute
+      ? (binding.model || '')
+      : (botDefaultBinding?.model || '');
+    const effWorkModel = binding.workModel || (!hasExplicitRoute ? (botDefaultBinding?.workModel || '') : '');
+    const effPermissionMode = binding.permissionMode || botDefaultBinding?.permissionMode || '';
+    const effMemoryMode = binding.memoryMode
+      || (binding.memoryProxy === false ? 'bypass' : (binding.shareFacts === false ? 'isolated' : ''))
+      || botDefaultBinding?.memoryMode
+      || (botDefaultBinding?.memoryProxy === false ? 'bypass' : (botDefaultBinding?.shareFacts === false ? 'isolated' : 'shared'));
+    const effMemoryProxy = effMemoryMode !== 'bypass';
+    const effIsolatedMemory = effMemoryMode === 'isolated';
+    const intent = classifyIntentRoute(enriched.text);
+    const dispatchText = intent.cleanedText || enriched.text;
+    const hasWorkTrack = Boolean(effClientEngine && effClientEngine !== 'none' && effClientEngine !== 'openai-compat' && VALID_ENGINES.has(effClientEngine));
+    const hasChatTrack = Boolean(effChatModel && effChatModel !== 'none');
+
+    let activeEngine;
+    if (hasWorkTrack && hasChatTrack) {
+      activeEngine = intent.route === 'workbench' ? effClientEngine : 'openai-compat';
+    } else if (effClientEngine === 'none' || (!hasWorkTrack && hasChatTrack)) {
+      activeEngine = 'openai-compat';
+    } else {
+      activeEngine = effClientEngine && VALID_ENGINES.has(effClientEngine) ? effClientEngine : backendMode;
+    }
+    const flightId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    const scopedCh = adapterId
+      ? [enriched.channelType, adapterId, enriched.channelId].map(encodeURIComponent).join(':')
+      : enriched.channelId;
+    const bindingKey = `${enriched.platform}:${scopedCh}`;
+    const engineLabel = activeEngine === 'openai-compat'
+      ? ((effChatModel || defaultModel || '').includes('gemini') ? 'Gemini 网页端'
+        : ((effChatModel || defaultModel || '').includes('deepseek') ? 'DeepSeek 网页端'
+          : ((effChatModel || defaultModel || '').includes('chatgpt') ? 'ChatGPT 网页端' : '云端模型')))
+      : (ENGINE_HUMAN_NAMES[activeEngine] || activeEngine);
+    /** @type {Array<{ at: number, kind: string, text: string }>} */
+    const flightTrace = [{ at: Date.now(), kind: 'stage', text: `收到消息，已路由至 ${engineLabel}` }];
+    const pushTrace = (/** @type {string} */ kind, /** @type {string} */ text) => {
+      const clean = String(text || '').trim();
+      if (!clean) return;
+      flightTrace.push({ at: Date.now(), kind, text: clean.slice(0, 1500) });
+      if (flightTrace.length > 60) flightTrace.shift();
+    };
+    const flightAbort = new AbortController();
+    inFlightControllers.set(flightId, flightAbort);
+    inFlightTasks.set(flightId, {
+      id: flightId,
+      bindingKey,
+      adapterId: adapterId || '',
+      platform: enriched.platform,
+      channelId: enriched.channelId,
+      botName: binding.botName || incomingBotName || enriched.platform,
+      peerLabel: binding.peerLabel || enriched.peerLabel || '',
+      engine: activeEngine,
+      engineLabel,
+      startedAt: Date.now(),
+      preview: String(enriched.text || '').replace(/\s+/g, ' ').trim().slice(0, 40),
+      trace: flightTrace,
+    });
+    let slowAckSent = false;
+    let longWarnSent = false;
+    /** @type {ReturnType<typeof setTimeout> | null} */
+    const slowAckTimer = (!opts.fetchFn && (enriched.platform === 'qq' || enriched.platform === 'wechat'))
+      ? setTimeout(() => {
+        if (!inFlightTasks.has(flightId)) return;
+        slowAckSent = true;
+        Promise.resolve(sendReply(enriched.replyContext, `⏳ 已收到，正在通过 ${engineLabel} 处理中，请稍候…`)).catch(() => {});
+      }, 8000)
+      : null;
+    /** @type {ReturnType<typeof setTimeout> | null} */
+    const longWarnTimer = (!opts.fetchFn && enriched.platform === 'qq')
+      ? setTimeout(() => {
+        if (!inFlightTasks.has(flightId)) return;
+        longWarnSent = true;
+        Promise.resolve(sendReply(enriched.replyContext, `⏳ 深度任务已运行 4 分半仍在继续；若超过 5 分钟未自动弹出，稍后发一句「/结果」即可秒取完整回复。`)).catch(() => {});
+      }, 270_000)
+      : null;
+
     /** @type {Record<string, any>} */
     let result;
+    let usedFallback3742 = false;
+    try {
 
-    if (activeEngine === 'codex' || activeEngine === 'workbuddy' || activeEngine === 'qoder') {
+    if (activeEngine === 'agy') {
+      pushTrace('stage', `正在提交给反重力工作台（${effWorkModel || '默认模型'}）…`);
+      // 反重力工作台（通过 ModelHub agy://local 锁定独立持久化会话，直接驱动反重力执行并返回结果）
+      const slotSlug = `${enriched.platform}-${String(enriched.channelId || 'default').replace(/[^a-zA-Z0-9_-]/g, '').slice(-10) || 'main'}`.toLowerCase();
+      const agyModel = `agy-local/im-${slotSlug}`;
+      if (effWorkModel) {
+        const mhOrigin = String(openaiBaseUrl || 'http://127.0.0.1:3738/v1').replace(/\/v1\/?$/i, '').replace(/\/+$/, '');
+        try {
+          await fetchFn(`${mhOrigin}/api/agy/slot`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ slot: agyModel, agyModel: effWorkModel }),
+          });
+        } catch { /* ignore slot preset failure */ }
+      }
+      const headers = {
+        'content-type': 'application/json',
+        'x-cg-session-id': encodeURIComponent(sessionId).replaceAll('%3A', ':'),
+        'x-session-id': encodeURIComponent(sessionId).replaceAll('%3A', ':'),
+        'x-memorycore-persona': binding.activeRoleId,
+        'x-mh-governor': effMemoryProxy ? '1' : '0',
+      };
+      if (openaiApiKey) headers.authorization = `Bearer ${openaiApiKey}`;
+      const chatRes = await fetchFn(`${openaiBaseUrl}/chat/completions`, {
+        method: 'POST',
+        headers,
+        signal: flightAbort.signal,
+        body: JSON.stringify({
+          model: agyModel,
+          messages: [{ role: 'user', content: dispatchText }],
+        }),
+      });
+      /** @type {Record<string, any>} */
+      const chatBody = await chatRes.json().catch(() => ({}));
+      const replyText = String(chatBody?.choices?.[0]?.message?.content ?? '').trim();
+      if (chatRes.ok && replyText && pendingPersonaSync.get(channelKey) === binding.epoch) {
+        pendingPersonaSync.delete(channelKey);
+      }
+      result = chatRes.ok && replyText
+        ? { ok: true, content: replyText, artifacts: [] }
+        : { ok: false, noReplay: chatRes.headers?.get?.('x-modelhub-no-replay') === '1' || chatRes.status === 400, error: chatBody?.error?.message || `反重力工作台返回 HTTP ${chatRes.status}` };
+    } else if (activeEngine === 'codex' || activeEngine === 'workbuddy' || activeEngine === 'qoder') {
       const isOwnerDm = enriched.isOwner === true && enriched.channelType === 'dm';
       if (!isOwnerDm && activeEngine === 'qoder') {
         result = { ok: false, error: '安全守卫拦截：Qoder 客户端会话仅允许管理员（Owner）私聊使用，群聊请切换为 DSH 或 OpenAI 兼容模式。' };
       } else {
-        // 仅走 memory-core 公开 HTTP 召回角色作用域记忆（shareFacts=false 强制收紧隔离）
+        // 仅当记忆反代开启时走 memory-core 公开 HTTP 召回角色作用域记忆
         let memorySnippet = '';
+        if (effMemoryProxy) {
+          try {
+            const recRes = await fetchFn(`${organUrl}/api/v1/organ/recall`, {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({
+                query: enriched.text,
+                personaId: binding.activeRoleId,
+                sessionTag,
+                ...(effIsolatedMemory ? { isolated: true, shareFactsOverride: false } : (binding.shareFacts === false ? { shareFactsOverride: false } : {})),
+                fidelity: 'essence',
+                limit: 6,
+              }),
+            });
+            if (recRes.ok) {
+              /** @type {Record<string, any>} */
+              const recBody = await recRes.json().catch(() => ({}));
+              const items = Array.isArray(recBody?.items) ? recBody.items : [];
+              if (items.length > 0) {
+                memorySnippet = items.map((/** @type {Record<string, any>} */ it) => `- [${it.kind || 'work'}] ${it.text}`).join('\n');
+              }
+            }
+          } catch {
+            /* ignore */
+          }
+        }
+        const promptWithMem = (effMemoryProxy && memorySnippet)
+          ? `【角色：${binding.activeRoleId} | 相关记忆】\n${memorySnippet}\n\n${enriched.text}`
+          : enriched.text;
+        try {
+          pushTrace('stage', `正在启动 ${activeEngine} 客户端会话${effWorkModel ? `（模型：${effWorkModel}）` : ''}…`);
+          const out = await localAgents.sendSessionTurn(activeEngine, {
+            imSessionId: sessionId,
+            prompt: promptWithMem,
+            cwd: workspaceCwd,
+            isOwner: isOwnerDm || enriched.isOwner === true,
+            signal: flightAbort.signal,
+            ...(effWorkModel ? { model: effWorkModel } : {}),
+            ...(effPermissionMode ? { permissionMode: effPermissionMode } : {}),
+            onTrace: (ev) => pushTrace(ev.kind || 'thought', ev.text || ''),
+          });
+          result = { ok: true, content: out.content, artifacts: [] };
+        } catch (err) {
+          result = { ok: false, error: err instanceof Error ? err.message : String(err) };
+        }
+      }
+    } else if (activeEngine === 'dsh') {
+      // 1. 仅当记忆反代开启时走 memory-core 公开 HTTP 召回角色作用域记忆
+      let memorySnippet = '';
+      if (effMemoryProxy) {
         try {
           const recRes = await fetchFn(`${organUrl}/api/v1/organ/recall`, {
             method: 'POST',
@@ -556,6 +921,7 @@ export function createImGateway(opts) {
             body: JSON.stringify({
               query: enriched.text,
               personaId: binding.activeRoleId,
+              sessionTag,
               ...(binding.shareFacts === false ? { shareFactsOverride: false } : {}),
               fidelity: 'essence',
               limit: 6,
@@ -570,48 +936,8 @@ export function createImGateway(opts) {
             }
           }
         } catch {
-          /* ignore */
+          /* 记忆服务不可达时静默降级 */
         }
-        const promptWithMem = memorySnippet
-          ? `【角色：${binding.activeRoleId} | 相关记忆】\n${memorySnippet}\n\n${enriched.text}`
-          : enriched.text;
-        try {
-          const out = await localAgents.sendSessionTurn(activeEngine, {
-            imSessionId: sessionId,
-            prompt: promptWithMem,
-            cwd: workspaceCwd,
-            isOwner: isOwnerDm,
-          });
-          result = { ok: true, content: out.content, artifacts: [] };
-        } catch (err) {
-          result = { ok: false, error: err instanceof Error ? err.message : String(err) };
-        }
-      }
-    } else if (activeEngine === 'dsh') {
-      // 1. 仅走 memory-core 公开 HTTP 召回角色作用域记忆（shareFacts=false 强制收紧隔离）
-      let memorySnippet = '';
-      try {
-        const recRes = await fetchFn(`${organUrl}/api/v1/organ/recall`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({
-            query: enriched.text,
-            personaId: binding.activeRoleId,
-            ...(binding.shareFacts === false ? { shareFactsOverride: false } : {}),
-            fidelity: 'essence',
-            limit: 6,
-          }),
-        });
-        if (recRes.ok) {
-          /** @type {Record<string, any>} */
-          const recBody = await recRes.json().catch(() => ({}));
-          const items = Array.isArray(recBody?.items) ? recBody.items : [];
-          if (items.length > 0) {
-            memorySnippet = items.map((/** @type {Record<string, any>} */ it) => `- [${it.kind || 'work'}] ${it.text}`).join('\n');
-          }
-        }
-      } catch {
-        /* 记忆服务不可达时静默降级 */
       }
 
       try {
@@ -626,8 +952,11 @@ export function createImGateway(opts) {
           text: enriched.text,
           memoryContext: memorySnippet,
           onProgress: enriched.channelType === 'dm'
-            ? async (message) => { await sendReply(enriched.replyContext, message); }
-            : undefined,
+            ? async (message) => {
+              pushTrace('thought', message);
+              await sendReply(enriched.replyContext, message);
+            }
+            : async (message) => { pushTrace('thought', message); },
           onApprovalPrompt: async (prompt) => {
             await sendReply(enriched.replyContext, prompt);
           },
@@ -637,60 +966,92 @@ export function createImGateway(opts) {
         result = { ok: false, error: err instanceof Error ? err.message : String(err) };
       }
     } else if (activeEngine === 'openai-compat') {
-      // 1. 仅走 memory-core 公开 HTTP 召回角色作用域记忆（shareFacts=false 强制收紧隔离）
-      let memorySnippet = '';
-      try {
-        const recRes = await fetchFn(`${organUrl}/api/v1/organ/recall`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({
-            query: enriched.text,
-            personaId: binding.activeRoleId,
-            ...(binding.shareFacts === false ? { shareFactsOverride: false } : {}),
-            fidelity: 'essence',
-            limit: 6,
-          }),
-        });
-        if (recRes.ok) {
-          /** @type {Record<string, any>} */
-          const recBody = await recRes.json().catch(() => ({}));
-          const items = Array.isArray(recBody?.items) ? recBody.items : [];
-          if (items.length > 0) {
-            memorySnippet = items.map((/** @type {Record<string, any>} */ it) => `- [${it.kind || 'work'}] ${it.text}`).join('\n');
-          }
-        }
-      } catch {
-        /* 记忆服务不可达时静默降级 */
-      }
-
+      // 1. 记忆反代开启时：召回 MemoryCore 角色记忆 + 注入角色卡；关闭时：纯净直通原生云端/网页端
       /** @type {Array<{ role: string, content: string }>} */
       const messages = [];
-      const sysParts = [`当前角色 ID：${binding.activeRoleId}。请直接简洁回复，不要输出多余模板。`];
-      if (memorySnippet) sysParts.push(`【相关记忆】\n${memorySnippet}`);
-      messages.push({ role: 'system', content: sysParts.join('\n\n') });
-      messages.push({ role: 'user', content: enriched.text });
+      if (effMemoryProxy) {
+        let memorySnippet = '';
+        try {
+          const recRes = await fetchFn(`${organUrl}/api/v1/organ/recall`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              query: enriched.text,
+              personaId: binding.activeRoleId,
+              sessionTag,
+              ...(binding.shareFacts === false ? { shareFactsOverride: false } : {}),
+              fidelity: 'essence',
+              limit: 6,
+            }),
+          });
+          if (recRes.ok) {
+            /** @type {Record<string, any>} */
+            const recBody = await recRes.json().catch(() => ({}));
+            const items = Array.isArray(recBody?.items) ? recBody.items : [];
+            if (items.length > 0) {
+              memorySnippet = items.map((/** @type {Record<string, any>} */ it) => `- [${it.kind || 'work'}] ${it.text}`).join('\n');
+            }
+          }
+        } catch {
+          /* 记忆服务不可达时静默降级 */
+        }
+
+        let personaIntro = '请直接自然简洁回复，不要输出多余模板。';
+        try {
+          const pRes = await fetchFn(`${organUrl}/api/personas`);
+          if (pRes && pRes.ok) {
+            const pData = await pRes.json().catch(() => ({}));
+            const pList = Array.isArray(pData?.personas) ? pData.personas : [];
+            const hit = pList.find((/** @type {any} */ x) => x?.id === binding.activeRoleId);
+            if (hit) {
+              const pName = String(hit.name || '').trim();
+              const pText = String(hit.pinnedText || '').trim().slice(0, 1200);
+              if (pText) {
+                personaIntro = `${pName ? `你当前扮演的角色是「${pName}」。\n` : ''}${pText}\n\n请严格保持上述人设，直接自然简洁回复，不要输出多余模板。`;
+              } else if (pName) {
+                personaIntro = `你当前扮演的角色是「${pName}」。请直接自然简洁回复，不要输出多余模板。`;
+              }
+            }
+          }
+        } catch { /* 读取失败时优雅降级 */ }
+        const sysParts = [personaIntro];
+        if (memorySnippet) sysParts.push(`【相关记忆】\n${memorySnippet}`);
+        messages.push({ role: 'system', content: sysParts.join('\n\n') });
+      }
+      messages.push({ role: 'user', content: dispatchText });
+
+      const forceSyncPersona = effMemoryProxy && pendingPersonaSync.get(channelKey) === binding.epoch;
 
       /** @type {Record<string, string>} */
       const headers = {
         'content-type': 'application/json',
-        'x-cg-session-id': sessionId,
+        'x-cg-session-id': encodeURIComponent(sessionId).replaceAll('%3A', ':'),
+        'x-session-id': encodeURIComponent(sessionId).replaceAll('%3A', ':'),
+        'x-memorycore-persona': binding.activeRoleId,
+        'x-mh-governor': effMemoryProxy ? '1' : '0',
+        ...(forceSyncPersona ? { 'x-webchat-force-system': '1' } : {}),
       };
       if (openaiApiKey) headers.authorization = `Bearer ${openaiApiKey}`;
 
+      pushTrace('stage', `正在请求 ${engineLabel} 生成回复…`);
       const chatRes = await fetchFn(`${openaiBaseUrl}/chat/completions`, {
         method: 'POST',
         headers,
+        signal: flightAbort.signal,
         body: JSON.stringify({
-          model: defaultModel,
+          model: effChatModel || defaultModel,
           messages,
         }),
       });
       /** @type {Record<string, any>} */
       const chatBody = await chatRes.json().catch(() => ({}));
       const replyText = String(chatBody?.choices?.[0]?.message?.content ?? '').trim();
+      if (chatRes.ok && replyText && pendingPersonaSync.get(channelKey) === binding.epoch) {
+        pendingPersonaSync.delete(channelKey);
+      }
       result = chatRes.ok && replyText
         ? { ok: true, content: replyText, artifacts: [] }
-        : { ok: false, error: chatBody?.error?.message || `上游模型返回 HTTP ${chatRes.status}` };
+        : { ok: false, noReplay: chatRes.headers?.get?.('x-modelhub-no-replay') === '1' || chatRes.status === 400, error: chatBody?.error?.message || `上游模型返回 HTTP ${chatRes.status}` };
     } else {
       const dispatchRes = await fetchFn(`${routerUrl}/api/v1/dispatch`, {
         method: 'POST',
@@ -707,6 +1068,44 @@ export function createImGateway(opts) {
       result = await dispatchRes.json().catch(() => ({ ok: false, error: `router HTTP ${dispatchRes.status}` }));
     }
 
+    // 默认优先指向客户端；客户端未启动或未登录时自动拉起并切换至本地 3742 工作台并明确提示
+    if (sessions.resolveSessionCoords(enriched).sessionId !== sessionId) {
+      return { handled: true, stale: true };
+    }
+    if (!result?.noReplay && activeEngine !== 'strategy-router' && !opts.fetchFn && needsFallbackTo3742(result)) {
+      const srReady = await ensureStrategyRouterReady();
+      if (srReady) {
+        try {
+          const fbRes = await fetchFn(`${routerUrl}/api/v1/dispatch`, {
+            method: 'POST',
+            headers: routerHeaders(),
+            body: JSON.stringify({
+              instruction: dispatchText,
+              sessionId,
+              personaId: binding.activeRoleId,
+              shareFacts: binding.shareFacts,
+              sessionTag,
+              requesterId: enriched.senderId,
+            }),
+          });
+          /** @type {Record<string, any>} */
+          const fbBody = await fbRes.json().catch(() => ({}));
+          if (fbRes.ok && fbBody?.ok !== false && String(fbBody?.content ?? fbBody?.reply ?? '').trim()) {
+            usedFallback3742 = true;
+            const reasonHint = result?.ok ? String(result.content || '').slice(0, 48) : String(result?.error || '客户端未就绪');
+            result = {
+              ok: true,
+              content: `⚠️ 客户端（${activeEngine}）未启动或未登录（${reasonHint}），已自动切换至本地 3742 工作台处理：\n\n${String(fbBody?.content ?? fbBody?.reply ?? '').trim()}`,
+              artifacts: Array.isArray(fbBody?.artifacts) ? fbBody.artifacts : [],
+            };
+          }
+        } catch { /* 兜底失败时保留原错误 */ }
+      }
+    }
+
+    if (sessions.resolveSessionCoords(enriched).sessionId !== sessionId) {
+      return { handled: true, stale: true };
+    }
     if (result?.pendingConfirm?.confirmCode && result?.taskId) {
       pendingConfirmTasks.set(channelKey, String(result.taskId));
       const prompt = redactOutboundText(
@@ -721,14 +1120,66 @@ export function createImGateway(opts) {
       ? String(result.content || result.output || '任务已完成。')
       : `执行失败：${result.error || '未知错误'}`;
 
-    const formatted = formatImReply(rawReply, {
-      artifacts: Array.isArray(result.artifacts) ? result.artifacts : [],
-      maxChars: 1500,
-      dashboardUrl: routerUrl,
+    const cleanedFull = redactOutboundText(String(rawReply || '').trim(), {
       shareFacts: binding.shareFacts,
       channelType: enriched.channelType,
     });
-    await sendReply(enriched.replyContext, formatted);
+    const savedReplyId = saveFullReply(cleanedFull, binding.activeRoleId, {
+      platform: enriched.platform,
+      botName: binding.botName || incomingBotName || enriched.platform,
+      peerLabel: binding.peerLabel || enriched.senderId,
+      engine: usedFallback3742 ? 'strategy-router(fallback)' : activeEngine,
+      model: activeEngine === 'openai-compat' ? (effChatModel || defaultModel) : activeEngine,
+      prompt: enriched.text,
+    });
+    const replyViewUrl = usedFallback3742 || activeEngine === 'strategy-router'
+      ? routerUrl
+      : `${organUrl}/ext/im-gateway/reply/${savedReplyId}`;
+    const usedAckCount = (slowAckSent ? 1 : 0) + (longWarnSent ? 1 : 0);
+    const replyChunks = splitImReplyChunks(rawReply, {
+      artifacts: Array.isArray(result.artifacts) ? result.artifacts : [],
+      chunkChars: 1800,
+      maxChunks: Math.max(1, 5 - usedAckCount),
+      dashboardUrl: replyViewUrl,
+      shareFacts: binding.shareFacts,
+      channelType: enriched.channelType,
+    });
+    let undelivered = false;
+    try {
+      for (const part of replyChunks) {
+        await sendReply(enriched.replyContext, part);
+      }
+    } catch (sendErr) {
+      // QQ 官方 msg_id 超过 5 分钟过期拒收时，自动转存完整结果至待取信箱（发 /结果 即可秒取）
+      undelivered = true;
+      const fullChunks = splitImReplyChunks(rawReply, {
+        artifacts: Array.isArray(result.artifacts) ? result.artifacts : [],
+        chunkChars: 1800,
+        maxChunks: 5,
+        dashboardUrl: replyViewUrl,
+        shareFacts: binding.shareFacts,
+        channelType: enriched.channelType,
+      });
+      pendingDeliveries.set(bindingKey, {
+        chunks: fullChunks,
+        replyId: savedReplyId,
+        savedAt: Date.now(),
+        engineLabel,
+      });
+      logger.warn('[im-gateway] 回发失败（可能超过 5 分钟），已存入待取信箱：', sendErr instanceof Error ? sendErr.message : String(sendErr));
+    }
+    const formatted = replyChunks.join('\n');
+    pushTrace('stage', result.ok ? (undelivered ? '任务已完成（已转存待取信箱）' : '任务已完成并回发') : `执行失败：${result.error || '未知错误'}`);
+    recentCompleted.set(bindingKey, {
+      bindingKey,
+      ok: Boolean(result.ok),
+      replyId: savedReplyId,
+      completedAt: Date.now(),
+      engineLabel,
+      undelivered,
+      preview: String(enriched.text || '').replace(/\s+/g, ' ').trim().slice(0, 60),
+      trace: flightTrace.slice(-60),
+    });
 
     sessions.recordAudit({
       platform: enriched.platform,
@@ -737,11 +1188,17 @@ export function createImGateway(opts) {
       senderId: enriched.senderId,
       roleId: binding.activeRoleId,
       shareFacts: binding.shareFacts,
-      action: result.ok ? 'dispatch:ok' : 'dispatch:fail',
+      action: result.ok ? (undelivered ? 'dispatch:mailbox' : 'dispatch:ok') : 'dispatch:fail',
       summary: formatted.slice(0, 120),
     });
 
-    return { handled: true, ok: Boolean(result.ok), reply: formatted };
+    return { handled: true, ok: Boolean(result.ok), reply: formatted, undelivered };
+    } finally {
+      if (slowAckTimer) clearTimeout(slowAckTimer);
+      if (longWarnTimer) clearTimeout(longWarnTimer);
+      inFlightControllers.delete(flightId);
+      inFlightTasks.delete(flightId);
+    }
   }
 
   /**
@@ -950,6 +1407,14 @@ export function createImGateway(opts) {
 
         if (req.method === 'GET' && url.pathname === '/api/v1/im/personas') {
           try {
+            const pRes = await fetchFn(`${organUrl}/api/personas`).catch(() => null);
+            if (pRes && pRes.ok) {
+              const pBody = await pRes.json().catch(() => ({}));
+              if (Array.isArray(pBody?.personas) && pBody.personas.length) {
+                sendJson(res, 200, { ok: true, items: pBody.personas });
+                return;
+              }
+            }
             const items = await fetchPersonas();
             sendJson(res, 200, { ok: true, items });
           } catch {
@@ -1005,6 +1470,7 @@ export function createImGateway(opts) {
                   pollTimeoutMs: Number(wx.pollTimeoutMs || 35000),
                 },
                 wechatBots: normalizeWechatBots(runtimeConfig.channels),
+                qqBots: normalizeQqBots(runtimeConfig.channels).map(({ clientSecret: _sec, ...rest }) => rest),
               },
             },
           });
@@ -1057,6 +1523,39 @@ export function createImGateway(opts) {
           }
           if (patch.channels && typeof patch.channels === 'object') {
             runtimeConfig.channels = runtimeConfig.channels || {};
+            if (Array.isArray(patch.channels.qqBots)) {
+              const prevList = normalizeQqBots(runtimeConfig.channels);
+              const prevMap = new Map(prevList.map((b) => [b.id, b]));
+              const cleaned = patch.channels.qqBots
+                .filter((/** @type {any} */ b) => b && typeof b === 'object')
+                .map((/** @type {any} */ b, /** @type {number} */ idx) => {
+                  const id = String(b.id || (idx === 0 ? 'default' : `qq-${idx + 1}`)).trim() || `qq-${idx + 1}`;
+                  const prev = prevMap.get(id);
+                  const nextSecret = String(b.clientSecret || '').trim() || prev?.clientSecret || '';
+                  return {
+                    id,
+                    name: String(b.name || (idx === 0 ? 'QQ Bot #1' : `QQ Bot #${idx + 1}`)).trim(),
+                    enabled: Boolean(b.enabled),
+                    officialLevel: 'official',
+                    mode: b.mode === 'webhook' ? 'webhook' : 'ws',
+                    sandbox: Boolean(b.sandbox),
+                    appId: String(b.appId || '').trim(),
+                    clientSecret: nextSecret,
+                  };
+                });
+              runtimeConfig.channels.qqBots = cleaned.length ? cleaned : normalizeQqBots({}).map(({ hasClientSecret: _h, ...rest }) => rest);
+              const defQq = runtimeConfig.channels.qqBots.find((/** @type {any} */ b) => b.id === 'default') || runtimeConfig.channels.qqBots[0];
+              if (defQq) {
+                runtimeConfig.channels.qqOfficial = {
+                  enabled: defQq.enabled,
+                  officialLevel: 'official',
+                  mode: defQq.mode,
+                  sandbox: defQq.sandbox,
+                  appId: defQq.appId,
+                  clientSecret: defQq.clientSecret,
+                };
+              }
+            }
             if (patch.channels.qqOfficial && typeof patch.channels.qqOfficial === 'object') {
               const prevQq = runtimeConfig.channels.qqOfficial || {};
               const nextQq = { ...prevQq, ...patch.channels.qqOfficial };
@@ -1172,7 +1671,9 @@ export function createImGateway(opts) {
           const raw = await readRawBody(req);
           /** @type {Record<string, any>} */
           const body = JSON.parse(raw.toString('utf8') || '{}');
-          const qqCfg = runtimeConfig.channels?.qqOfficial || {};
+          const qqBots = normalizeQqBots(runtimeConfig.channels);
+          const targetQq = body.botId ? qqBots.find((b) => b.id === String(body.botId)) : qqBots[0];
+          const qqCfg = targetQq || runtimeConfig.channels?.qqOfficial || {};
           const appId = String(body.appId || qqCfg.appId || process.env[qqCfg.appIdEnv || 'QQ_BOT_APP_ID'] || '').trim();
           const clientSecret = String(body.clientSecret || qqCfg.clientSecret || process.env[qqCfg.clientSecretEnv || 'QQ_BOT_CLIENT_SECRET'] || '').trim();
           if (!appId || !clientSecret) {
@@ -1204,8 +1705,12 @@ export function createImGateway(opts) {
           const body = JSON.parse(raw.toString('utf8') || '{}');
           const code = String(Math.floor(1000 + Math.random() * 9000));
           const ttlMs = Math.max(30_000, Math.min(600_000, Number(body.ttlMs ?? 120_000)));
-          const purpose = body.purpose === 'allow_user' || body.purpose === 'allow_group' ? body.purpose : 'owner';
+          const purpose = body.purpose ?? 'owner';
           const targetAccount = String(body.targetAccount || '__global__').trim() || '__global__';
+          if (!['owner', 'allow_user', 'allow_group'].includes(purpose) ||
+              (!['__global__', '__auto__'].includes(targetAccount) && !adapters.has(targetAccount))) {
+            return sendJson(res, 400, { ok: false, error: '配对用途或 Bot 账号无效，请重新选择。' });
+          }
           pairingState = {
             active: true,
             code,
@@ -1226,17 +1731,182 @@ export function createImGateway(opts) {
           return;
         }
 
+        if (req.method === 'GET' && url.pathname === '/api/v1/im/replies') {
+          const items = [...fullReplyStore.values()].reverse();
+          sendJson(res, 200, { ok: true, total: items.length, items });
+          return;
+        }
+        if (req.method === 'GET' && (url.pathname === '/replies' || url.pathname === '/replies/')) {
+          res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+          res.end(`<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>本地会话记录 · channel-organ</title><style>body{font-family:system-ui,-apple-system,sans-serif;max-width:1040px;margin:0 auto;padding:20px 16px;background:#faf8f4;color:#1e293b}header{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:14px}a.back{text-decoration:none;color:#1e293b;background:#fff;border:1px solid #cbd5e1;padding:6px 12px;border-radius:8px;font-size:13px}.filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}select,input,button{padding:6px 10px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;font-size:13px}.card{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:14px 16px;margin-bottom:10px}.meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:#64748b;margin-bottom:6px}.pill{padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600;background:#e0f2fe;color:#0369a1}.pill-agy{background:#ede9fe;color:#6d28d9}.pill-web{background:#dcfce7;color:#15803d}.q{font-weight:600;margin-bottom:8px;font-size:14px}pre{white-space:pre-wrap;word-break:break-word;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px;font-size:13px;line-height:1.65;max-height:420px;overflow:auto;margin:6px 0 0}</style></head><body><header><div style="display:flex;align-items:center;gap:10px;"><a class="back" href="./">← 返回 Bot 通道中心</a><strong>📜 本地完整会话与长回复记录</strong><span id="cnt" style="font-size:12px;color:#64748b"></span></div><button onclick="load()">↻ 刷新</button></header><div class="filters"><select id="fBot" onchange="render()"><option value="">全部 Bot</option></select><select id="fEng" onchange="render()"><option value="">全部引擎</option></select><input id="fQ" placeholder="搜索提问或回复内容…" oninput="render()" style="flex:1;min-width:200px"></div><div id="list">加载中…</div><script>let all=[];const esc=s=>String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');async function load(){const r=await fetch('./api/v1/im/replies').then(x=>x.json());all=r.items||[];const bots=[...new Set(all.map(x=>x.botName).filter(Boolean))];const engs=[...new Set(all.map(x=>x.engine).filter(Boolean))];const sb=document.getElementById('fBot'),se=document.getElementById('fEng');const vb=sb.value,ve=se.value;sb.innerHTML='<option value="">全部 Bot</option>'+bots.map(b=>'<option>'+esc(b)+'</option>').join('');se.innerHTML='<option value="">全部引擎</option>'+engs.map(e=>'<option>'+esc(e)+'</option>').join('');sb.value=vb;se.value=ve;render();}function render(){const b=document.getElementById('fBot').value,e=document.getElementById('fEng').value,q=document.getElementById('fQ').value.trim().toLowerCase();const rows=all.filter(x=>(!b||x.botName===b)&&(!e||x.engine===e)&&(!q||(x.prompt+x.text+x.botName+x.peerLabel).toLowerCase().includes(q)));document.getElementById('cnt').textContent='共 '+rows.length+' / '+all.length+' 条';document.getElementById('list').innerHTML=rows.length?rows.map(x=>{const cls=x.engine==='agy'?'pill pill-agy':(x.model&&x.model.includes('webchat')?'pill pill-web':'pill');const t=new Date(x.at).toLocaleString('zh-CN',{hour12:false});return '<div class="card"><div class="meta"><span>'+esc(t)+'</span><span class="pill">🤖 '+esc(x.botName||x.platform)+' → '+esc(x.peerLabel)+'</span><span class="'+cls+'">'+esc(x.engine+(x.model&&x.model!==x.engine?' · '+x.model:''))+'</span><span>角色: '+esc(x.roleId)+'</span><a href="./reply/'+encodeURIComponent(x.id)+'" target="_blank" style="margin-left:auto;color:#2563eb;text-decoration:none">独立全文页 ↗</a></div><div class="q">问：'+esc(x.prompt||'（无）')+'</div><details '+(rows.length<=3?'open':'')+'><summary style="cursor:pointer;font-size:12px;color:#2563eb">展开/收起完整回复（'+x.text.length+' 字）</summary><pre>'+esc(x.text)+'</pre></details></div>';}).join(''):'<div class="card" style="color:#64748b">暂无符合条件的本地会话记录，发一条 QQ/微信消息后会自动落盘并展示在这里。</div>';}load();</script></body></html>`);
+          return;
+        }
+        if (req.method === 'GET' && url.pathname.startsWith('/reply/')) {
+          const rid = decodeURIComponent(url.pathname.slice('/reply/'.length)).trim();
+          const item = fullReplyStore.get(rid);
+          if (!item) {
+            res.writeHead(404, { 'content-type': 'text/html; charset=utf-8' });
+            res.end('<!doctype html><meta charset="utf-8"><body style="font-family:sans-serif;padding:24px;"><h3>未找到该条完整回复（可能已过期或服务已重启）</h3><p><a href="../">← 返回 Bot 通道中心</a></p></body>');
+            return;
+          }
+          const escHtml = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+          res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+          res.end(`<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>完整回复 · ${escHtml(item.id)}</title><style>body{font-family:system-ui,-apple-system,sans-serif;max-width:900px;margin:24px auto;padding:0 16px;background:#faf8f4;color:#1e293b;line-height:1.7}header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;flex-wrap:wrap}button{padding:6px 12px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;cursor:pointer}pre{white-space:pre-wrap;word-break:break-word;background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:18px;font-size:14px;line-height:1.75}</style></head><body><header><div><strong>📄 完整回复正文</strong> <span style="color:#64748b;font-size:12px;">角色：${escHtml(item.roleId)} · ${escHtml(new Date(item.at).toLocaleString('zh-CN', { hour12: false }))}</span></div><div style="display:flex;gap:8px;"><button onclick="navigator.clipboard.writeText(document.getElementById('full').innerText).then(()=>this.textContent='已复制')">📋 复制全文</button><a href="../" style="text-decoration:none;color:#2563eb;font-size:13px;align-self:center;">← 返回通道中心</a></div></header><pre id="full">${escHtml(item.text)}</pre></body></html>`);
+          return;
+        }
+        if (req.method === 'GET' && url.pathname === '/api/v1/im/webchat/status') {
+          const cdpUrl = (process.env.WEBCHAT_CDP_URL || 'http://127.0.0.1:9222').replace(/\/+$/, '');
+          try {
+            const r = await fetchFn(`${cdpUrl}/json/list`, { signal: AbortSignal.timeout(2000) });
+            if (!r.ok) throw new Error(`HTTP ${r.status}`);
+            const tabs = await r.json();
+            const list = Array.isArray(tabs) ? tabs : [];
+            const found = {
+              gemini: list.some((t) => t?.type === 'page' && String(t?.url || '').includes('gemini.google.com')),
+              chatgpt: list.some((t) => t?.type === 'page' && String(t?.url || '').includes('chatgpt.com')),
+              deepseek: list.some((t) => t?.type === 'page' && String(t?.url || '').includes('chat.deepseek.com')),
+            };
+            sendJson(res, 200, { ok: true, cdpReady: true, cdpUrl, found });
+          } catch {
+            sendJson(res, 200, { ok: true, cdpReady: false, cdpUrl, found: { gemini: false, chatgpt: false, deepseek: false } });
+          }
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v1/im/webchat/launch') {
+          const raw = await readRawBody(req);
+          const body = JSON.parse(raw.toString('utf8') || '{}');
+          const site = String(body.site || 'gemini').toLowerCase();
+          const urlMap = {
+            gemini: 'https://gemini.google.com/app',
+            chatgpt: 'https://chatgpt.com/',
+            deepseek: 'https://chat.deepseek.com/',
+          };
+          const targetUrl = urlMap[site] || urlMap.gemini;
+          const { spawn } = await import('node:child_process');
+          const { existsSync } = await import('node:fs');
+          const { join } = await import('node:path');
+          const candidates = [
+            'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+            'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
+            'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+          ];
+          const exe = candidates.find((p) => existsSync(p));
+          if (!exe) {
+            sendJson(res, 404, { ok: false, error: '未找到本机 Edge 或 Chrome 浏览器' });
+            return;
+          }
+          const profileDir = join(process.env.LOCALAPPDATA || process.cwd(), 'EdgeWebChatProfile');
+          const child = spawn(exe, [
+            '--remote-debugging-port=9222',
+            `--user-data-dir=${profileDir}`,
+            targetUrl,
+          ], { detached: true, stdio: 'ignore' });
+          child.unref();
+          sendJson(res, 200, { ok: true, site, targetUrl, cdpUrl: 'http://127.0.0.1:9222' });
+          return;
+        }
+        if (req.method === 'GET' && url.pathname === '/api/v1/im/qq-status') {
+          res.setHeader('cache-control', 'no-store');
+          if (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress || '')) {
+            return sendJson(res, 403, { ok: false });
+          }
+          return sendJson(res, 200, await readQqStatus());
+        }
+
+        if (req.method === 'POST' && url.pathname === '/api/v1/im/inflight/abort') {
+          const raw = await readRawBody(req);
+          /** @type {Record<string, any>} */
+          const body = JSON.parse(raw.toString('utf8') || '{}');
+          const key = String(body.key || '').trim();
+          const id = String(body.id || '').trim();
+          let aborted = 0;
+          for (const [fid, task] of inFlightTasks.entries()) {
+            if ((id && fid === id) || (key && task.bindingKey === key)) {
+              if (Array.isArray(task.trace)) {
+                task.trace.push({ at: Date.now(), kind: 'stage', text: '⏹ 已收到手动中止指令，正在停止任务…' });
+              }
+              const ctrl = inFlightControllers.get(fid);
+              if (ctrl) {
+                try { ctrl.abort(); } catch { /* ignore */ }
+                aborted += 1;
+              }
+            }
+          }
+          sendJson(res, 200, { ok: true, aborted });
+          return;
+        }
+
+        if (req.method === 'GET' && url.pathname === '/api/v1/im/inflight/trace') {
+          res.setHeader('cache-control', 'no-store');
+          const key = String(url.searchParams.get('key') || '').trim();
+          const nowMs = Date.now();
+          const active = [...inFlightTasks.values()].find((t) => t.bindingKey === key);
+          if (active) {
+            sendJson(res, 200, {
+              ok: true,
+              running: true,
+              botName: active.botName,
+              peerLabel: active.peerLabel,
+              engineLabel: active.engineLabel,
+              elapsedSec: Math.max(0, Math.round((nowMs - active.startedAt) / 1000)),
+              preview: active.preview,
+              trace: active.trace || [],
+            });
+            return;
+          }
+          const done = recentCompleted.get(key);
+          if (done) {
+            sendJson(res, 200, {
+              ok: true,
+              running: false,
+              okResult: done.ok,
+              replyId: done.replyId,
+              undelivered: done.undelivered,
+              engineLabel: done.engineLabel,
+              agoSec: Math.max(0, Math.round((nowMs - done.completedAt) / 1000)),
+              preview: done.preview || '',
+              trace: done.trace || [],
+            });
+            return;
+          }
+          sendJson(res, 200, { ok: true, running: false, trace: [] });
+          return;
+        }
+
+        if (req.method === 'GET' && url.pathname === '/api/v1/im/inflight') {
+          res.setHeader('cache-control', 'no-store');
+          const nowMs = Date.now();
+          const items = [...inFlightTasks.values()].map((t) => ({
+            ...t,
+            elapsedSec: Math.max(0, Math.round((nowMs - t.startedAt) / 1000)),
+          }));
+          const completed = [...recentCompleted.values()]
+            .filter((c) => nowMs - c.completedAt <= 900_000)
+            .map((c) => ({
+              ...c,
+              agoSec: Math.max(0, Math.round((nowMs - c.completedAt) / 1000)),
+            }));
+          sendJson(res, 200, { ok: true, items, completed, now: nowMs });
+          return;
+        }
+
         if (req.method === 'GET' && url.pathname === '/api/v1/im/status') {
           const pairActive = pairingState.active && Date.now() <= pairingState.expiresAt;
           if (!pairActive) pairingState.active = false;
+          const nowMs = Date.now();
           sendJson(res, 200, {
             ok: true,
             backendMode,
             channels: [...adapters.values()].map((a) => a.getStatus()),
             bindings: sessions.listBindings(),
+            inFlight: [...inFlightTasks.values()].map((t) => ({
+              ...t,
+              elapsedSec: Math.max(0, Math.round((nowMs - t.startedAt) / 1000)),
+            })),
             whitelist: sessions.getWhitelist(),
             audit: sessions.listAudit(),
             pairing: {
+              accountIds: [...adapters.keys()],
               active: pairActive,
               code: pairActive ? pairingState.code : '',
               roleId: pairingState.roleId,
@@ -1250,6 +1920,20 @@ export function createImGateway(opts) {
           return;
         }
 
+        if (req.method === 'DELETE' && url.pathname === '/api/v1/im/bindings') {
+          const raw = await readRawBody(req);
+          /** @type {Record<string, any>} */
+          const body = JSON.parse(raw.toString('utf8') || '{}');
+          const platform = String(body.platform || url.searchParams.get('platform') || '').trim();
+          const channelId = String(body.channelId || url.searchParams.get('channelId') || '').trim();
+          if (!platform || !channelId) {
+            sendJson(res, 400, { ok: false, error: '缺少必填字段 platform 与 channelId' });
+            return;
+          }
+          const deleted = sessions.deleteBinding(platform, channelId);
+          sendJson(res, 200, { ok: true, deleted });
+          return;
+        }
         if (req.method === 'POST' && url.pathname === '/api/v1/im/bindings') {
           const raw = await readRawBody(req);
           /** @type {Record<string, any>} */
@@ -1282,7 +1966,127 @@ export function createImGateway(opts) {
           if (typeof body.clientEngine === 'string') {
             updated = sessions.setClientEngine(envStub, body.clientEngine);
           }
+          if (typeof body.model === 'string') {
+            updated = sessions.setModel(envStub, body.model);
+          }
+          if (typeof body.workModel === 'string') {
+            updated = sessions.setWorkModel(envStub, body.workModel);
+          }
+          if (typeof body.permissionMode === 'string') {
+            updated = sessions.setPermissionMode(envStub, body.permissionMode);
+          }
+          if (typeof body.memoryProxy === 'boolean') {
+            updated = sessions.setMemoryProxy(envStub, body.memoryProxy);
+          }
+          if (typeof body.memoryMode === 'string' && body.memoryMode.trim()) {
+            updated = sessions.setMemoryMode(envStub, /** @type {any} */ (body.memoryMode.trim()));
+          }
           sendJson(res, 200, { ok: true, binding: updated });
+          return;
+        }
+
+        if (req.method === 'POST' && url.pathname === '/api/v1/im/personas/isolated') {
+          const raw = await readRawBody(req);
+          /** @type {Record<string, any>} */
+          const body = JSON.parse(raw.toString('utf8') || '{}');
+          const name = String(body.name || '').trim();
+          const rawId = String(body.id || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '-').replace(/^-+|-+$/g, '');
+          const id = rawId || `iso-${Date.now().toString(36).slice(-5)}`;
+          const pinnedText = String(body.pinnedText || '').trim();
+          if (!name) {
+            sendJson(res, 400, { ok: false, error: '请填写隔离角色名称' });
+            return;
+          }
+          const r = await fetchFn(`${organUrl}/api/personas`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ id, name, pinnedText, isolated: true, shareFacts: false }),
+          });
+          const data = await r.json().catch(() => ({ ok: false, error: `HTTP ${r.status}` }));
+          sendJson(res, r.ok ? 200 : 400, data);
+          return;
+        }
+
+        if (req.method === 'POST' && url.pathname === '/api/v1/im/personas/clear-memory') {
+          const raw = await readRawBody(req);
+          /** @type {Record<string, any>} */
+          const body = JSON.parse(raw.toString('utf8') || '{}');
+          const personaId = String(body.personaId || '').trim();
+          if (!personaId || personaId === 'default') {
+            sendJson(res, 400, { ok: false, error: '只能清空非默认角色的独立隔离记忆空间' });
+            return;
+          }
+          const r = await fetchFn(`${organUrl}/api/personas/${encodeURIComponent(personaId)}/clear-memory`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({}),
+          });
+          const data = await r.json().catch(() => ({ ok: false, error: `HTTP ${r.status}` }));
+          sendJson(res, r.ok ? 200 : 400, data);
+          return;
+        }
+
+        if (req.method === 'GET' && url.pathname === '/api/v1/im/desktop-sync') {
+          const refresh = url.searchParams.get('refresh') === '1';
+          const mhBase = String(openaiBaseUrl || 'http://127.0.0.1:3738/v1').replace(/\/v1\/?$/i, '').replace(/\/+$/, '');
+          const safeJson = async (u, timeoutMs = 3500) => {
+            try {
+              const r = await fetchFn(u, { signal: AbortSignal.timeout(timeoutMs) });
+              if (!r || !r.ok) return null;
+              return await r.json().catch(() => null);
+            } catch {
+              return null;
+            }
+          };
+          const [provRes, agyRes, webRes] = await Promise.all([
+            safeJson(`${mhBase}/api/providers`),
+            safeJson(`${mhBase}/api/agy/status?slotsOnly=1`),
+            safeJson(`${mhBase}/api/webchat/sessions${refresh ? '?refresh=1' : ''}`),
+          ]);
+          if (refresh || !cachedAgyModels.length || Date.now() - cachedAgyModelsAt > 600_000) {
+            const fullAgy = await safeJson(`${mhBase}/api/agy/status`, 10000);
+            if (Array.isArray(fullAgy?.models) && fullAgy.models.length) {
+              cachedAgyModels = fullAgy.models;
+              cachedAgyModelsAt = Date.now();
+            }
+          }
+          const providers = Array.isArray(provRes?.providers)
+            ? provRes.providers.map((p) => ({
+              id: p.id,
+              name: p.name || p.id,
+              protocol: p.protocol || '',
+              baseUrl: p.baseUrl || '',
+              enabled: p.enabled !== false,
+              models: Array.isArray(p.models) ? p.models : [],
+            }))
+            : [];
+          let codexModels = [];
+          try {
+            const catPath = path.join(os.homedir(), '.codex', 'magpie-models.json');
+            if (existsSync(catPath)) {
+              const cat = JSON.parse(readFileSync(catPath, 'utf8'));
+              if (Array.isArray(cat?.models)) {
+                codexModels = cat.models
+                  .map((m) => ({
+                    id: String(m?.slug || '').trim(),
+                    label: String(m?.display_name || m?.slug || '').trim(),
+                  }))
+                  .filter((m) => m.id && !/^(?:fishmem-|auto\/)/i.test(m.id));
+              }
+            }
+          } catch { /* ignore codex catalog error */ }
+          sendJson(res, 200, {
+            ok: true,
+            modelhubOrigin: mhBase,
+            providers,
+            agySlots: agyRes?.slots || {},
+            agyModels: cachedAgyModels,
+            codexModels,
+            localAgentSessions: localAgents.listSessions(),
+            webchatSessions: Array.isArray(webRes?.sessions) ? webRes.sessions : [],
+            webchatOpenTabs: Array.isArray(webRes?.openTabs) ? webRes.openTabs : [],
+            updatedAt: new Date().toISOString(),
+          });
           return;
         }
 

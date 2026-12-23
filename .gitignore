@@ -1,4 +1,4 @@
-node_modules/
+﻿node_modules/
 memory/
 state/
 data/
@@ -8,3 +8,5 @@ logs/
 .env*
 /runtime/
 /im-gateway/config.json
+
+*.bak-*

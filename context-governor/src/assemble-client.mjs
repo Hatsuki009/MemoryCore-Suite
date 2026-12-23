@@ -45,6 +45,7 @@ export function normalizeDecisions(raw, maxItems = 6, maxChars = 160) {
  * @param {{
  *   assembleUrl?: string,
  *   sessionId: string,
+ *   personaId?: string,
  *   turn: number,
  *   fidelityBudget?: string,
  *   timeoutMs?: number,
@@ -92,6 +93,7 @@ export async function fetchAssembledRequest(opts) {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         session_id: sessionId,
+        ...(opts.personaId ? { personaId: opts.personaId } : {}),
         turn,
         fidelity_budget: fidelityBudget,
       }),

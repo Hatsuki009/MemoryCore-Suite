@@ -7,7 +7,7 @@
     "dshBaseUrl": "http://127.0.0.1:14723",
     "ownerPreset": "standard",
     "nonOwnerPreset": "qq-chat",
-    "openaiBaseUrl": "http://127.0.0.1:3740/v1",
+    "openaiBaseUrl": "http://127.0.0.1:3738/v1",
     "model": "chat-fast",
     "routerUrl": "http://127.0.0.1:3742"
   },

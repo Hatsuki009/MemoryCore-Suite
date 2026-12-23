@@ -32,6 +32,7 @@ import {
   readdirSync,
   renameSync,
   rmSync,
+  statSync,
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
@@ -161,13 +162,15 @@ function coerceProfile(id, src) {
   const s = src && typeof src === 'object' && !Array.isArray(src) ? src : {};
   const str = (v, fb) => (typeof v === 'string' ? v.trim() : fb);
   const preset = str(s.voicePreset, '');
+  const isolated = id !== DEFAULT_PERSONA_ID && s.isolated === true;
   return {
     id,
     name: str(s.name, '') || (id === DEFAULT_PERSONA_ID ? DEFAULT_PROFILE.name : id),
     userTitle: str(s.userTitle, '') || DEFAULT_PROFILE.userTitle,
     assistantTitle: str(s.assistantTitle, '') || DEFAULT_PROFILE.assistantTitle,
-    // 只有显式 false 才算「完全独立」；缺字段/脏值一律按共享事实处理（老库默认行为）
-    shareFacts: s.shareFacts === false ? false : true,
+    // 只有显式 false 或完全隔离模式才算独立；缺字段/脏值一律按共享事实处理（老库默认行为）
+    shareFacts: isolated ? false : (s.shareFacts === false ? false : true),
+    isolated,
     voicePreset: PRESET_IDS.has(preset) ? preset : FALLBACK_PRESET_ID,
     rhythmHint: typeof s.rhythmHint === 'string' ? s.rhythmHint.trim() : '',
     antiAiRules: Array.isArray(s.antiAiRules)
@@ -305,6 +308,10 @@ export function savePersona(root, profile = {}) {
       patch[k] = k === 'distillMode' ? p[k].trim().toLowerCase() : p[k];
     }
     if (typeof p.shareFacts === 'boolean') patch.shareFacts = p.shareFacts;
+    if (typeof p.isolated === 'boolean') {
+      patch.isolated = id !== DEFAULT_PERSONA_ID && p.isolated;
+      if (patch.isolated) patch.shareFacts = false;
+    }
     if (Array.isArray(p.antiAiRules)) patch.antiAiRules = p.antiAiRules;
     if (Array.isArray(p.defaultSkills) || typeof p.defaultSkills === 'string') patch.defaultSkills = p.defaultSkills;
 
@@ -314,6 +321,10 @@ export function savePersona(root, profile = {}) {
 
     const wr = writeFileAtomic(profilePathOf(r, id), `${JSON.stringify(persona, null, 2)}\n`);
     if (!wr.ok) return { ok: false, error: `写不进 ${profilePathOf(r, id)}：${wr.error}` };
+
+    if (persona.isolated) {
+      ensureIsolatedMemoryRoot(r, id);
+    }
 
     if (typeof p.pinnedText === 'string') {
       const pr = writePersonaPinned(r, id, p.pinnedText);
@@ -480,4 +491,106 @@ export function buildPersonaPinnedBlock(root, personaId, opts = {}) {
   const body = deduped.text.replace(/^\s*#+\s*永久档\s*$/m, '').trim();
   if (!body) return '';
   return `${PINNED_HEADER}\n${body}`;
+}
+
+/**
+ * 物理独立记忆空间路径：`<主库根>/isolated/<personaId>`（default 永不使用独立目录）。
+ * @param {string} mainRoot
+ * @param {string} personaId
+ * @returns {string}
+ */
+export function isolatedMemoryRootOf(mainRoot, personaId) {
+  const r = String(mainRoot ?? '').trim();
+  const id = normalizePersonaId(personaId);
+  if (!r || !id || id === DEFAULT_PERSONA_ID) return '';
+  return join(r, 'isolated', id);
+}
+
+/**
+ * 按需初始化物理独立记忆目录（仅建目录，不覆盖已有数据）。
+ * @param {string} mainRoot
+ * @param {string} personaId
+ * @returns {string}
+ */
+export function ensureIsolatedMemoryRoot(mainRoot, personaId) {
+  const isoRoot = isolatedMemoryRootOf(mainRoot, personaId);
+  if (!isoRoot) return '';
+  try {
+    mkdirSync(isoRoot, { recursive: true });
+    return isoRoot;
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * 递归统计目录字节大小与记忆文件条数。
+ * @param {string} dir
+ */
+function calcDirBytes(dir) {
+  let bytes = 0;
+  try {
+    for (const ent of readdirSync(dir, { withFileTypes: true })) {
+      const full = join(dir, ent.name);
+      if (ent.isDirectory()) bytes += calcDirBytes(full);
+      else if (ent.isFile()) bytes += statSync(full).size;
+    }
+  } catch { /* ignore */ }
+  return bytes;
+}
+
+/**
+ * 读取指定隔离角色的独立记忆统计（条数与字节数）。
+ * @param {string} mainRoot
+ * @param {string} personaId
+ */
+export function getIsolatedPersonaStats(mainRoot, personaId) {
+  const isoRoot = isolatedMemoryRootOf(mainRoot, personaId);
+  if (!isoRoot || !existsSync(isoRoot)) {
+    return { exists: false, count: 0, bytes: 0, dir: isoRoot };
+  }
+  let count = 0;
+  try {
+    const jsonl = join(isoRoot, 'memories.jsonl');
+    if (existsSync(jsonl)) {
+      const lines = readFileSync(jsonl, 'utf8').split(/\r?\n/).filter(Boolean);
+      const alive = new Set();
+      for (const ln of lines) {
+        try {
+          const obj = JSON.parse(ln);
+          if (obj?.id) {
+            if (obj.dead || obj.deleted || obj.op === 'delete') alive.delete(obj.id);
+            else alive.add(obj.id);
+          }
+        } catch { /* ignore */ }
+      }
+      count = alive.size;
+    }
+  } catch { /* ignore */ }
+  return { exists: true, count, bytes: calcDirBytes(isoRoot), dir: isoRoot };
+}
+
+/**
+ * 安全清空指定隔离角色的物理独立记忆空间（保留主库全部数据，也保留该角色卡本身设定）。
+ * @param {string} mainRoot
+ * @param {string} personaId
+ * @returns {{ ok: true, personaId: string, clearedBytes: number, isolatedRoot: string } | { ok: false, error: string }}
+ */
+export function clearIsolatedPersonaMemory(mainRoot, personaId) {
+  const id = normalizePersonaId(personaId);
+  if (!id || id === DEFAULT_PERSONA_ID) {
+    return { ok: false, error: '不能清空默认角色或非法角色 ID 的记忆空间' };
+  }
+  const isoRoot = isolatedMemoryRootOf(mainRoot, id);
+  if (!isoRoot) return { ok: false, error: '无法解析隔离目录' };
+  try {
+    const clearedBytes = existsSync(isoRoot) ? calcDirBytes(isoRoot) : 0;
+    if (existsSync(isoRoot)) {
+      rmSync(isoRoot, { recursive: true, force: true });
+    }
+    mkdirSync(isoRoot, { recursive: true });
+    return { ok: true, personaId: id, clearedBytes, isolatedRoot: isoRoot };
+  } catch (e) {
+    return { ok: false, error: e?.message ?? String(e) };
+  }
 }

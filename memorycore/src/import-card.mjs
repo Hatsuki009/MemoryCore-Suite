@@ -12,9 +12,12 @@
 //   - 本地零费用启发式拆卡（缺省，无需模型、无需联网，毫秒级完成）
 //   - LLM 精拆模式（传 upstream + model 时，调用用户自己的模型生成更精炼的三层结构，失败自动回退本地拆卡）
 
-import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 import { appendExemplar, exemplarFileOf } from './exemplars.mjs';
+import { auditPersonaCoverage, enforceCriticalAnchors, extractCriticalAnchors } from './persona-audit.mjs';
+import { buildPersonaManifest, diffPersonaVersions, writePersonaManifest } from './persona-v2.mjs';
 import { DEFAULT_PERSONA_ID, normalizePersonaId, personaTagOf, readPersona, savePersona } from './personas.mjs';
 import { resolveUpstreamChatUrl } from './proxy.mjs';
 import { loadLibrary, markDead, writeNode } from './store.mjs';
@@ -341,6 +344,12 @@ export async function importCardToPersona(root, opts = {}) {
 
   if (!split) split = splitCardHeuristic(cardText, { pinnedMaxChars: pinnedMax });
 
+  // Persona System 2.0 (P0): Critical Anchor 自动识别与保护 + 原文覆盖率审计
+  const criticalAnchors = extractCriticalAnchors(cardText);
+  const enforced = enforceCriticalAnchors(split.pinnedText, criticalAnchors);
+  split = { ...split, pinnedText: enforced.pinnedText };
+  const audit = auditPersonaCoverage(cardText, split, criticalAnchors);
+
   const mode = ['create', 'overwrite', 'merge'].includes(String(opts.mode || '').toLowerCase())
     ? String(opts.mode).toLowerCase()
     : 'create';
@@ -351,6 +360,24 @@ export async function importCardToPersona(root, opts = {}) {
 
   const name = String(opts.name || (mode === 'merge' ? existing?.name : '') || guessedName || pid).trim() || pid;
   const shareFacts = opts.shareFacts === true || (mode === 'merge' && existing?.shareFacts === true && opts.shareFacts !== false);
+
+  // Persona System 2.0 (P1): 若已有旧版原始角色卡，自动计算版本 Diff
+  const prevRawPath = join(root, 'personas', pid, 'source-card.raw.md');
+  const diff = existsSync(prevRawPath)
+    ? diffPersonaVersions(readFileSync(prevRawPath, 'utf8'), cardText)
+    : null;
+
+  const manifest = buildPersonaManifest({
+    personaId: pid,
+    name,
+    pinnedText: split.pinnedText,
+    exemplarCount: split.exemplars.length,
+    nodeCount: split.nodes.length,
+    rawCardText: cardText,
+    criticalAnchors,
+    audit,
+  });
+
   const result = {
     ok: true,
     dryRun: Boolean(opts.dryRun),
@@ -364,12 +391,17 @@ export async function importCardToPersona(root, opts = {}) {
     exemplarCount: split.exemplars.length,
     nodeCount: split.nodes.length,
     pinnedPreview: clipChars(split.pinnedText, 180),
+    criticalAnchorsCount: criticalAnchors.length,
+    injectedAnchorsCount: enforced.injectedAnchors.length,
+    audit,
+    diff,
+    manifest,
   };
 
   if (opts.dryRun) return result;
 
   const finalPinnedText = mode === 'merge' && existing?.pinnedText
-    ? clipChars(`${String(existing.pinnedText).trim()}\n\n${split.pinnedText}`.trim(), Math.min(1800, pinnedMax * 2))
+    ? clipChars(`${String(existing.pinnedText).trim()}\n\n${split.pinnedText}`.trim(), Math.min(2200, pinnedMax * 2 + 400))
     : split.pinnedText;
 
   const saved = savePersona(root, {
@@ -383,6 +415,20 @@ export async function importCardToPersona(root, opts = {}) {
     pinnedText: finalPinnedText,
   });
   if (!saved.ok) return { ok: false, error: `保存角色失败：${saved.error}` };
+
+  // P0 原文完整保留（source-card.raw.md）与可审计报告落盘（audit.json）
+  try {
+    const pDir = join(root, 'personas', pid);
+    mkdirSync(pDir, { recursive: true });
+    const rawFile = join(pDir, 'source-card.raw.md');
+    if (mode === 'merge' && existsSync(rawFile)) {
+      appendFileSync(rawFile, `\n\n<!-- merged at ${new Date().toISOString()} -->\n\n${cardText}\n`, 'utf8');
+    } else {
+      writeFileSync(rawFile, `${cardText}\n`, 'utf8');
+    }
+    writeFileSync(join(pDir, 'audit.json'), JSON.stringify({ personaId: pid, name, mode, criticalAnchors, audit, diff }, null, 2) + '\n', 'utf8');
+    writePersonaManifest(root, pid, manifest);
+  } catch { /* 不阻塞主流程 */ }
 
   // overwrite/create 重写示范文件；merge 保留原有示范并追加
   const exPath = exemplarFileOf(root, pid);
@@ -398,7 +444,7 @@ export async function importCardToPersona(root, opts = {}) {
     const lib = loadLibrary(root);
     const oldSource = `import-card:${pid}`;
     for (const it of lib.live || []) {
-      if (it.source === oldSource) markDead(root, it.id, { by: 'import-card:overwrite' });
+      if (it.source === oldSource) markDead(root, it.id, { reason: 'import-card:overwrite' });
     }
   }
 

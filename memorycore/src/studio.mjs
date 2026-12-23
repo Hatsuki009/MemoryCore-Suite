@@ -12,15 +12,18 @@ import { listenHttp } from './http-listener.mjs';
 import { execFile } from 'node:child_process';
 import { createServer } from 'node:http';
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   readdirSync,
   readFileSync,
   renameSync,
   statSync,
+  truncateSync,
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
+import { launchHiddenService, SERVICE_DEFS } from '../../scripts/service-launcher.mjs';
 import { randomUUID } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -29,13 +32,13 @@ import { mergeConfig, serializeConfig } from './config.mjs';
 import { assembleContext, assembleContextAsync, buildPersonaSegment, readCfg } from './context.mjs';
 export { assembleContext, assembleContextAsync };
 import { KINDS, loadLibrary, markDead, writeNode } from './store.mjs';
-import { handleOrganHttp } from './organ-http.mjs';
+import { evictOrganCache, handleOrganHttp } from './organ-http.mjs';
 import { handleExtensionHub } from './extension-hub.mjs';
 import { executeEcosystemAction, listEcosystem, planGithubAction } from './ecosystem.mjs';
 import { createSuiteServiceController } from './service-control.mjs';
 import { createSnowLumaControl } from './snowluma.mjs';
 import { mergeMcpConfigFile, renderClientConfig } from './connect.mjs';
-import { getTraceById, listTraces } from './trace.mjs';
+import { appendTrace, createTrace, getTraceById, listTraces } from './trace.mjs';
 import {
   approveBiographyRing,
   buildBiographyBlock,
@@ -92,9 +95,13 @@ import {
   readPersonaPinned,
   resolveVoiceHint,
   savePersona,
+  clearIsolatedPersonaMemory,
+  getIsolatedPersonaStats,
+  isolatedMemoryRootOf,
 } from './personas.mjs';
 import { appendRawTurn, detectEvidenceDrillIntent, readEvidenceAnchor } from './raw.mjs';
 import { importCardToPersona } from './import-card.mjs';
+import { readPersonaManifest } from './persona-v2.mjs';
 import { buildLedger } from './ledger.mjs';
 import { enrichDraftForWrite, normalizeRelativeDates } from './entities.mjs';
 import { taskForInject, taskStale } from './task.mjs';
@@ -298,7 +305,14 @@ function publicPersonas(root) {
     } catch {
       pinnedText = '';
     }
-    return { ...p, id, pinnedText };
+    return {
+      ...p,
+      id,
+      pinnedText,
+      isolatedStats: id !== DEFAULT_PERSONA_ID
+        ? getIsolatedPersonaStats(root, id)
+        : { exists: false, count: 0, bytes: 0, dir: '' },
+    };
   });
 }
 
@@ -792,6 +806,104 @@ export function createStudioServer(opts = {}) {
         return;
       }
 
+      // 后台服务与实时日志中心（替代桌面 node/cmd 黑窗）
+      if (method === 'GET' && (pathname === '/ops' || pathname === '/ops/' || pathname === '/logs')) {
+        const opsHtmlPath = join(dirname(fileURLToPath(import.meta.url)), 'ops.html');
+        if (!existsSync(opsHtmlPath)) {
+          res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
+          res.end(`未找到日志中心页面：${opsHtmlPath}`);
+          return;
+        }
+        sendHtml(res, readFileSync(opsHtmlPath, 'utf8'));
+        return;
+      }
+
+      if (method === 'GET' && pathname === '/api/ops/status') {
+        const services = await Promise.all(
+          Object.values(SERVICE_DEFS).map(async (def) => {
+            let online = false;
+            try {
+              const r = await fetch(def.healthUrl, { signal: AbortSignal.timeout(1500) });
+              online = r.ok;
+            } catch { online = false; }
+            let logSize = 0;
+            try {
+              if (existsSync(def.logFile)) logSize = statSync(def.logFile).size;
+            } catch { /* ignore */ }
+            return { id: def.id, name: def.name, port: def.port, online, logSize };
+          }),
+        );
+        sendJson(res, 200, { ok: true, services });
+        return;
+      }
+
+      if (method === 'GET' && pathname === '/api/ops/logs') {
+        const sid = String(url.searchParams.get('service') || '3743').trim();
+        const def = SERVICE_DEFS[sid];
+        if (!def) {
+          sendJson(res, 400, { ok: false, error: '未知服务 ID' });
+          return;
+        }
+        const tail = Math.min(1000, Math.max(20, Number(url.searchParams.get('tail') || 300)));
+        let lines = [];
+        let size = 0;
+        try {
+          if (existsSync(def.logFile)) {
+            size = statSync(def.logFile).size;
+            const raw = readFileSync(def.logFile, 'utf8');
+            lines = raw.split(/\r?\n/);
+            if (lines.length && lines[lines.length - 1] === '') lines.pop();
+            if (lines.length > tail) lines = lines.slice(-tail);
+          }
+        } catch { /* ignore */ }
+        sendJson(res, 200, { ok: true, service: sid, size, lines });
+        return;
+      }
+
+      if (method === 'POST' && pathname === '/api/ops/logs/clear') {
+        const body = await readJsonBody(req);
+        const sid = String(body?.service || '').trim();
+        const def = SERVICE_DEFS[sid];
+        if (!def) {
+          sendJson(res, 400, { ok: false, error: '未知服务 ID' });
+          return;
+        }
+        try {
+          if (existsSync(def.logFile)) truncateSync(def.logFile, 0);
+        } catch { /* ignore */ }
+        sendJson(res, 200, { ok: true });
+        return;
+      }
+
+      if (method === 'POST' && pathname === '/api/ops/restart') {
+        if (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress || '')) {
+          sendJson(res, 403, { ok: false, error: '仅允许本机操作' });
+          return;
+        }
+        const body = await readJsonBody(req);
+        const sid = String(body?.service || '').trim();
+        const def = SERVICE_DEFS[sid];
+        if (!def || sid === '3737') {
+          sendJson(res, 400, { ok: false, error: '不支持在页面内重启该服务' });
+          return;
+        }
+        await new Promise((resolveDone) => {
+          execFile(
+            'powershell.exe',
+            [
+              '-NoProfile', '-WindowStyle', 'Hidden', '-Command',
+              `$c = Get-NetTCPConnection -LocalPort ${def.port} -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1; if ($c) { Stop-Process -Id $c.OwningProcess -Force -ErrorAction SilentlyContinue }`,
+            ],
+            { windowsHide: true, timeout: 5000 },
+            () => resolveDone(undefined),
+          );
+        });
+        await new Promise((r) => setTimeout(r, 900));
+        const info = launchHiddenService(/** @type {any} */ (sid));
+        sendJson(res, 200, { ok: true, ...info });
+        return;
+      }
+
       // 首页 UI
       if (method === 'GET' && (pathname === '/' || pathname === '/index.html')) {
         if (!existsSync(UI_HTML_PATH)) {
@@ -1171,11 +1283,16 @@ export function createStudioServer(opts = {}) {
         const body = await readJsonBody(req);
         const sid = normalizeSessionId(body.sessionId);
         if (!sid) return sendJson(res, 400, { ok: false, error: '缺少有效的 sessionId' });
+        const changes = [];
+        if (typeof body.collect === 'boolean') changes.push(body.collect ? '开启采集' : '关闭采集');
+        if (typeof body.inject === 'boolean') changes.push(body.inject ? '开启注入' : '关闭注入');
+        const audit = createTrace({ op: 'flags', sessionId: sid, inputSummary: changes.join('、') });
         const out = setSession(root, sid, {
           ...(typeof body.collect === 'boolean' ? { collect: body.collect } : {}),
           ...(typeof body.inject === 'boolean' ? { inject: body.inject } : {}),
         });
         if (!out.ok) return sendJson(res, 400, out);
+        if (changes.length) appendTrace(root, audit.finish());
         sendJson(res, 200, { ok: true, sessionId: sid, ...out.state });
         return;
       }
@@ -1744,7 +1861,12 @@ export function createStudioServer(opts = {}) {
           }
           bindings[sid] = pid;
         }
+        const audit = createTrace({
+          op: 'persona', sessionId: sid, personaId: bindings[sid] || 'default',
+          inputSummary: bindings[sid] ? '切换反代角色' : '恢复默认角色',
+        });
         atomicWriteJson(fp, bindings);
+        appendTrace(root, audit.finish());
         sendJson(res, 200, { ok: true, sessionId: sid, personaId: bindings[sid] || null, bindings });
         return;
       }
@@ -1769,17 +1891,98 @@ export function createStudioServer(opts = {}) {
         sendJson(res, 200, { ...out, personas: publicPersonas(root) });
         return;
       }
+      if (method === 'POST' && pathname === '/api/personas/import-legacy') {
+        const body = await readJsonBody(req);
+        const candidates = [
+          body?.sourceDir ? resolve(String(body.sourceDir)) : '',
+          resolve(root, '..', '..', 'fishmem', 'memory', 'personas'),
+          resolve(root, '..', '..', '..', 'fishmem', 'memory', 'personas'),
+          'Z:/DeepseekFatFish/WorkArea/fishmem/memory/personas',
+        ].filter(Boolean);
+        const srcDir = candidates.find((p) => existsSync(p) && resolve(p) !== resolve(join(root, 'personas')));
+        if (!srcDir) {
+          return sendJson(res, 404, { ok: false, error: '未找到上一版角色卡目录（fishmem/memory/personas）' });
+        }
+        const dstDir = join(root, 'personas');
+        mkdirSync(dstDir, { recursive: true });
+        const imported = [];
+        const skipped = [];
+        for (const ent of readdirSync(srcDir, { withFileTypes: true })) {
+          if (!ent.isDirectory()) continue;
+          const target = join(dstDir, ent.name);
+          if (existsSync(target) && !body?.overwrite) {
+            skipped.push(ent.name);
+            continue;
+          }
+          cpSync(join(srcDir, ent.name), target, { recursive: true, force: Boolean(body?.overwrite) });
+          imported.push(ent.name);
+        }
+        sendJson(res, 200, { ok: true, sourceDir: srcDir, imported, skipped, personas: publicPersonas(root) });
+        return;
+      }
       if (method === 'GET' && pathname === '/api/personas') {
         sendJson(res, 200, { ok: true, personas: publicPersonas(root), voicePresets: VOICE_PRESETS });
         return;
       }
       if (method === 'POST' && pathname === '/api/personas') {
         const body = await readJsonBody(req);
-        const out = savePersona(root, body && typeof body === 'object' ? body : {});
+        const payload = body && typeof body === 'object' ? { ...body } : {};
+        const oldId = String(payload.oldId || '').trim();
+        const newId = String(payload.id || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '-');
+        if (oldId && newId && oldId !== newId) {
+          if (oldId === 'default') return sendJson(res, 400, { ok: false, error: 'default 默认角色不可修改代号' });
+          const oldDir = join(root, 'personas', oldId);
+          const newDir = join(root, 'personas', newId);
+          if (!existsSync(oldDir)) return sendJson(res, 404, { ok: false, error: `原角色代号 ${oldId} 不存在` });
+          if (existsSync(newDir)) return sendJson(res, 409, { ok: false, error: `目标角色代号 ${newId} 已存在` });
+          renameSync(oldDir, newDir);
+          const bindFile = join(root, 'proxy-personas.json');
+          if (existsSync(bindFile)) {
+            try {
+              const binds = JSON.parse(readFileSync(bindFile, 'utf8'));
+              let changed = false;
+              for (const k of Object.keys(binds || {})) {
+                if (binds[k] === oldId) { binds[k] = newId; changed = true; }
+              }
+              if (changed) writeFileSync(bindFile, JSON.stringify(binds, null, 2) + '\n', 'utf8');
+            } catch {}
+          }
+          payload.id = newId;
+        }
+        const out = savePersona(root, payload);
         if (!out?.ok) {
           return sendJson(res, 400, { ok: false, error: String(out?.error ?? '角色保存失败') });
         }
         sendJson(res, 200, { ok: true, persona: out.persona, personas: publicPersonas(root) });
+        return;
+      }
+      const personaManifestMatch = pathname.match(/^\/api\/personas\/([^/]+)\/manifest$/);
+      if (method === 'GET' && personaManifestMatch) {
+        const pidM = decodeURIComponent(personaManifestMatch[1]);
+        const manifest = readPersonaManifest(root, pidM);
+        const auditPath = join(root, 'personas', pidM, 'audit.json');
+        let audit = null;
+        if (existsSync(auditPath)) {
+          try { audit = JSON.parse(readFileSync(auditPath, 'utf8')); } catch {}
+        }
+        sendJson(res, 200, { ok: true, personaId: pidM, manifest, audit });
+        return;
+      }
+      const personaClearMemMatch = pathname.match(/^\/api\/personas\/([^/]+)\/clear-memory$/);
+      if (method === 'POST' && personaClearMemMatch) {
+        const pidClear = decodeURIComponent(personaClearMemMatch[1]);
+        const isoRoot = isolatedMemoryRootOf(root, pidClear);
+        const out = clearIsolatedPersonaMemory(root, pidClear);
+        if (!out.ok) {
+          return sendJson(res, 400, { ok: false, error: out.error });
+        }
+        if (isoRoot) evictOrganCache(isoRoot);
+        sendJson(res, 200, {
+          ok: true,
+          personaId: out.personaId,
+          clearedBytes: out.clearedBytes,
+          personas: publicPersonas(root),
+        });
         return;
       }
       const personaDelMatch = pathname.match(/^\/api\/personas\/([^/]+)$/);

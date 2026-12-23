@@ -15,7 +15,7 @@ import { localIso } from './time.mjs';
 export const TRACE_SCHEMA_VERSION = 1;
 
 /**
- * @typedef {'write' | 'recall' | 'drill' | 'sleep' | 'heal'} TraceOp
+ * @typedef {'write' | 'recall' | 'drill' | 'sleep' | 'heal' | 'flags' | 'persona'} TraceOp
  * @typedef {'ok' | 'reject' | 'empty' | 'degraded' | 'error'} TraceStatus
  * @typedef {'essence' | 'evidence' | 'hybrid' | 'sleep'} TracePlane
  *
