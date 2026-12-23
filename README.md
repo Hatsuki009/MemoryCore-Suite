@@ -1,5 +1,7 @@
 # MemoryCore Suite
 
+[![CI](https://github.com/Hatsuki009/MemoryCore-Suite/actions/workflows/ci.yml/badge.svg)](https://github.com/Hatsuki009/MemoryCore-Suite/actions/workflows/ci.yml)
+
 本地优先的 AI 记忆底座、多端模型路由网关、上下文治理与多 Bot IM 通道一体化工作区。
 
 > 全组件仅绑定本机回环地址 `127.0.0.1`，私人记忆、会话状态与凭据默认由 `.gitignore` 严格隔绝，不入库、不上云。
@@ -49,6 +51,9 @@
 # 首次克隆还原依赖
 npm ci --ignore-scripts
 
+# 零凭据 1 分钟沙盒体验（不依赖任何 QQ/微信/API Key，自动演示共享 vs 物理隔离）
+npm run demo
+
 # 一键无黑窗静默拉起全套服务（3737 / 3738 / 3742 / 3743，幂等跳过已运行端口）
 node scripts/service-launcher.mjs start all
 
@@ -76,3 +81,9 @@ npm test -w channel-organ
 - 所有服务默认仅监听 `127.0.0.1`。
 - 真实记忆库（`memorycore/memory/`）、通道运行态与凭据（`im-gateway/state/`、`logs/`）、模型供应商加密库（`modelhub/data/`）均位于本地 `.gitignore` 范围，严禁提交到远程仓库。
 - 网页端 CDP 桥接遇登录页或人机验证（CAPTCHA）严格中断并提示人工处理，绝不绕过。
+
+---
+
+## 演进路线（Roadmap）
+- **移动远程控制台（Android / iOS / HarmonyOS NEXT）**：参考 Orca 多端遥控理念，采用「统一远程控制协议 + Mobile-First PWA UI 内核 + 三端极薄原生壳（含纯血鸿蒙 ArkTS / `ArkWeb` 桥接）」架构，支持多会话实时思考流、一键中止与高危操作手机端审批。
+- **记忆自演化审阅队列**：定时睡眠整理自动发现矛盾与重复记忆，提供极简「批准 / 否决」审阅视图，保证长期记忆库越用越准。

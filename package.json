@@ -20,6 +20,7 @@
     "test": "npm test --workspaces && node --test test/*.test.mjs",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test:suite": "node --test test/*.test.mjs",
+    "demo": "node scripts/demo.mjs",
     "start:hub": "node modelhub/bin/modelhub.mjs --magpie --no-open"
   }
 }

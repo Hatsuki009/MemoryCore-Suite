@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Setup Python 3
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Suite architectural boundary guard & Python HTTP organ interop
+        run: node --test test/boundary-guard.test.mjs test/python-organ-interop.test.mjs
+
+      - name: Zero-credential sandbox demo self-check
+        run: node scripts/demo.mjs --check
+
+      - name: Core workspace unit tests
+        run: |
+          node --test memorycore/test/doctor.test.mjs memorycore/test/organ-contract.test.mjs memorycore/test/persona-v2.test.mjs memorycore/test/persona-audit.test.mjs memorycore/test/v20-sharefacts-isolation.test.mjs
+          npm test -w context-governor
+          npm test -w strategy-router
+          npm test -w channel-organ
