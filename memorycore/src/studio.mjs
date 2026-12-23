@@ -23,7 +23,17 @@ import {
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { launchHiddenService, SERVICE_DEFS } from '../../scripts/service-launcher.mjs';
+let launchHiddenService = () => {
+  throw new Error('service-launcher is only available inside MemoryCore-Suite');
+};
+let SERVICE_DEFS = {};
+try {
+  const mod = await import(new URL('../../scripts/service-launcher.mjs', import.meta.url));
+  if (typeof mod.launchHiddenService === 'function') launchHiddenService = mod.launchHiddenService;
+  if (mod.SERVICE_DEFS && typeof mod.SERVICE_DEFS === 'object') SERVICE_DEFS = mod.SERVICE_DEFS;
+} catch {
+  // Running standalone outside MemoryCore-Suite: /ops suite launcher disabled gracefully.
+}
 import { randomUUID } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';

@@ -3,6 +3,8 @@
 本地优先的 AI 记忆底座、多端模型路由网关、上下文治理与多 Bot IM 通道一体化工作区。
 
 > 全组件仅绑定本机回环地址 `127.0.0.1`，私人记忆、会话状态与凭据默认由 `.gitignore` 严格隔绝，不入库、不上云。
+>
+> **独立组件仓库**：如果你只需要单独复用某个核心组件，可按需访问 [memory-core](https://github.com/Hatsuki009/memory-core)（纯记忆内核）、[ModelHub](https://github.com/Hatsuki009/ModelHub)（多端 LLM 网关）或 [context-governor](https://github.com/Hatsuki009/context-governor)（上下文预算治理）。
 
 ---
 

@@ -7,6 +7,8 @@
 
 **中文** | [English](./README.en.md)
 
+> **生态导航**：本仓库为 **MemoryCore 纯记忆内核底座**（MCP + Bento Studio + Organ v1.0 SDK + 物理独立隔离记忆空间）。如果你需要开箱即用的全家桶套件（整合 `MemoryCore` + `ModelHub` 网关 + `Context-Governor` + `Strategy-Router` + 多 Bot `Channel-Organ` 与无黑窗静默运维），请前往 **[Hatsuki009/MemoryCore-Suite](https://github.com/Hatsuki009/MemoryCore-Suite)**。
+
 #本句由发布者本人标注：12月2日之前的工作99%均由deepseek v4.1 flash进行，2日以后采取gemini 4 neon统筹及发布，本人只负责整体思路及修改方向。另一个项目modelhub为本项目的附属品，不一定好用，但自己玩玩应该够了。其余内容均由AI完成。
 
 面向长期陪伴与自主演进的 **「可审计机械生命记忆核」**——单机、纯文件可 git 的长期记忆系统。给一个长期跑着的 AI 助手用：**它写，它后来自个儿搜**。
