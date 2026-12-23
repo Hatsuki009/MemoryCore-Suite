@@ -52,6 +52,12 @@ npm ci --ignore-scripts
 # 一键无黑窗静默拉起全套服务（3737 / 3738 / 3742 / 3743，幂等跳过已运行端口）
 node scripts/service-launcher.mjs start all
 
+# 套件级架构护栏与跨语言互操作测试（跨包边界门禁 + Python 纯 HTTP 外部器官烟测）
+npm run test:suite
+
+# 也可独立运行零依赖 Python 外部器官接入示例（连本机 3737）
+python examples/python-organ-client.py --base-url http://127.0.0.1:3737
+
 # 按模块运行回归测试
 npm test -w context-governor
 npm test -w strategy-router
