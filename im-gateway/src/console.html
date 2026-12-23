@@ -730,7 +730,7 @@
         if (!p || p.enabled === false) continue;
         const pid = String(p.id || '').trim();
         const isWeb = String(p.protocol || '').toLowerCase() === 'webchat' || String(p.baseUrl || '').toLowerCase().startsWith('webchat://');
-        if (!pid || isWeb || pid.startsWith('agy') || /^(?:fishmem-|memorycore-proxy)/i.test(pid)) continue;
+        if (!pid || isWeb || pid.startsWith('agy') || /^(?:memorycore-|memorycore-proxy)/i.test(pid)) continue;
         const pName = p.name || pid;
         for (const m of (Array.isArray(p.models) ? p.models : [])) {
           const mid = String(m || '').trim();
@@ -757,7 +757,7 @@
       for (const p of (desktopSync?.providers || [])) {
         if (!p || p.enabled === false) continue;
         const pid = String(p.id || '').trim();
-        if (!pid || pid.startsWith('agy') || /^(?:fishmem-|memorycore-proxy)/i.test(pid)) continue;
+        if (!pid || pid.startsWith('agy') || /^(?:memorycore-|memorycore-proxy)/i.test(pid)) continue;
         const pName = p.name || pid;
         const isWeb = String(p.protocol || '').toLowerCase() === 'webchat' || String(p.baseUrl || '').toLowerCase().startsWith('webchat://');
         const models = Array.isArray(p.models) && p.models.length ? p.models : [pid];

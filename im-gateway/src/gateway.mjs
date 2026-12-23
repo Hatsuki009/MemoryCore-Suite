@@ -2071,7 +2071,7 @@ export function createImGateway(opts) {
                     id: String(m?.slug || '').trim(),
                     label: String(m?.display_name || m?.slug || '').trim(),
                   }))
-                  .filter((m) => m.id && !/^(?:fishmem-|auto\/)/i.test(m.id));
+                  .filter((m) => m.id && !/^(?:memorycore-|auto\/)/i.test(m.id));
               }
             }
           } catch { /* ignore codex catalog error */ }

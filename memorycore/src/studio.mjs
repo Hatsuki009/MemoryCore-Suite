@@ -1895,13 +1895,13 @@ export function createStudioServer(opts = {}) {
         const body = await readJsonBody(req);
         const candidates = [
           body?.sourceDir ? resolve(String(body.sourceDir)) : '',
-          resolve(root, '..', '..', 'fishmem', 'memory', 'personas'),
-          resolve(root, '..', '..', '..', 'fishmem', 'memory', 'personas'),
-          'Z:/DeepseekFatFish/WorkArea/fishmem/memory/personas',
+          resolve(root, '..', '..', 'memorycore', 'memory', 'personas'),
+          resolve(root, '..', '..', '..', 'memorycore', 'memory', 'personas'),
+          'Z:/DeepseekFatFish/WorkArea/memorycore/memory/personas',
         ].filter(Boolean);
         const srcDir = candidates.find((p) => existsSync(p) && resolve(p) !== resolve(join(root, 'personas')));
         if (!srcDir) {
-          return sendJson(res, 404, { ok: false, error: '未找到上一版角色卡目录（fishmem/memory/personas）' });
+          return sendJson(res, 404, { ok: false, error: '未找到上一版角色卡目录（memorycore/memory/personas）' });
         }
         const dstDir = join(root, 'personas');
         mkdirSync(dstDir, { recursive: true });
