@@ -272,6 +272,7 @@ export function extractDshAssistantText(payload) {
  *   turnTimeoutMs?: number,
  *   fetchFn?: typeof fetch,
  *   WebSocketCtor?: typeof WebSocket,
+ *   onApprovalChange?: (event: {type: 'approval.requested' | 'approval.resolved', approval: Record<string, any>}) => void,
  *   logger?: Pick<Console, 'info' | 'warn' | 'error'>
  * }} opts
  */
@@ -293,9 +294,39 @@ export function createDshEngine(opts) {
 
   /**
    * 活跃中的 DSH 工具审批等待表：confirmCode -> resolver
-   * @type {Map<string, { requesterId: string, toolName: string, resolve: (approved: boolean) => void }>}
+   * @type {Map<string, {
+   *   requesterId: string,
+   *   toolName: string,
+   *   reason: string,
+   *   sessionKey: string,
+   *   createdAt: number,
+   *   expiresAt: number,
+   *   timer?: ReturnType<typeof setTimeout>,
+   *   resolve: (approved: boolean, resolution?: 'decided' | 'expired') => void
+   * }>}
    */
   const pendingApprovals = new Map();
+
+  function publicApproval(entry, approvalId, status = 'pending') {
+    return {
+      approvalId,
+      source: 'dsh',
+      title: `DSH 工具调用：${entry.toolName}`,
+      detail: entry.reason || `请求方：${entry.requesterId || '未知'}`,
+      status,
+      createdAt: entry.createdAt,
+      expiresAt: entry.expiresAt,
+      contextId: entry.sessionKey,
+    };
+  }
+
+  function notifyApprovalChange(type, approval) {
+    try {
+      opts.onApprovalChange?.({ type, approval });
+    } catch (error) {
+      logger.warn('[dsh-engine] 审批事件通知失败：', error instanceof Error ? error.message : String(error));
+    }
+  }
 
   function getSecret() {
     return readDshBrowserSessionSecret(opts.dshHome);
@@ -413,6 +444,7 @@ export function createDshEngine(opts) {
    *   channelType: 'dm' | 'group',
    *   text: string,
    *   memoryContext?: string,
+   *   approvalSessionKey?: string,
    *   onProgress?: (message: string) => Promise<void> | void,
    *   onApprovalPrompt?: (prompt: string) => Promise<void> | void
    * }} req
@@ -474,7 +506,14 @@ export function createDshEngine(opts) {
         settled = true;
         clearTimeout(timer);
         clearTimeout(progress);
-        for (const code of approvalCodes) pendingApprovals.delete(code);
+        for (const code of approvalCodes) {
+          const pending = pendingApprovals.get(code);
+          if (!pending) continue;
+          if (pending.timer) clearTimeout(pending.timer);
+          pendingApprovals.delete(code);
+          notifyApprovalChange('approval.resolved', publicApproval(pending, code, 'expired'));
+        }
+        approvalCodes.clear();
         try {
           if (ws.readyState === 0 || ws.readyState === 1) ws.close();
         } catch {
@@ -561,15 +600,28 @@ export function createDshEngine(opts) {
               let code;
               do { code = randomUUID().slice(0, 3).toUpperCase(); } while (pendingApprovals.has(code));
               approvalCodes.add(code);
-              pendingApprovals.set(code, {
+              const createdAt = Date.now();
+              const entry = {
                 requesterId: req.senderId,
                 toolName,
-                resolve: (approved) => {
+                reason: String(v.request?.reason || '').trim(),
+                sessionKey: String(req.approvalSessionKey || req.imSessionId || ''),
+                createdAt,
+                expiresAt: createdAt + 10 * 60 * 1000,
+                resolve: (approved, resolution = 'decided') => {
+                  if (pendingApprovals.get(code) !== entry) return;
+                  if (entry.timer) clearTimeout(entry.timer);
                   approvalCodes.delete(code);
                   pendingApprovals.delete(code);
                   void respondApproval(approved);
+                  const status = resolution === 'expired' ? 'expired' : (approved ? 'approved' : 'rejected');
+                  notifyApprovalChange('approval.resolved', publicApproval(entry, code, status));
                 },
-              });
+              };
+              entry.timer = setTimeout(() => entry.resolve(false, 'expired'), 10 * 60 * 1000);
+              entry.timer.unref?.();
+              pendingApprovals.set(code, entry);
+              notifyApprovalChange('approval.requested', publicApproval(entry, code));
               const reason = String(v.request?.reason || '').trim();
               void Promise.resolve(
                 req.onApprovalPrompt?.(
@@ -634,9 +686,24 @@ export function createDshEngine(opts) {
     return { matched: true, ok: true, toolName: pending.toolName, decision: input.decision };
   }
 
+  function listApprovals() {
+    return [...pendingApprovals.entries()].map(([approvalId, entry]) => publicApproval(entry, approvalId));
+  }
+
+  function resolveApprovalById(input) {
+    const approvalId = String(input.approvalId || '').replace(/^#/, '').trim().toUpperCase();
+    const pending = pendingApprovals.get(approvalId);
+    if (!pending) return { ok: false, status: 409, error: 'approval_already_resolved' };
+    const approved = input.decision === 'approve' || input.decision === 'allow' || input.decision === true;
+    pending.resolve(approved);
+    return { ok: true, approvalId, decision: approved ? 'approve' : 'reject', toolName: pending.toolName };
+  }
+
   return {
     sendTurn,
     resolveApproval,
+    listApprovals,
+    resolveApprovalById,
     async probeAndListPresets() {
       const dshHome = opts.dshHome || resolveDshHome();
       const { baseUrl, secret } = await ensureBaseUrl();

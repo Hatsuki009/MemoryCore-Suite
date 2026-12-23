@@ -85,6 +85,7 @@ import { checkEnhancer, embedTexts } from './enhancer.mjs';
 import { loadVectors, syncVectors } from './vectors.mjs';
 import { readBotRouteConfig, resolveBotRoute, writeBotRouteConfig } from './bot-route.mjs';
 import { readJsonBody, sendJson } from './studio-http.mjs';
+import { createRemoteConsole } from './remote-console.mjs';
 import { DEFAULT_QUOTA, applyQuota, dedupeItems, renderBlock, trimByChars } from './inject.mjs';
 import { recallNarrative, shouldRecallNarrative } from './narrative.mjs';
 import { detectTurnMode, isOpsText } from './mode.mjs';
@@ -665,12 +666,13 @@ function noteSuffix(note) {
 /**
  * 创建独立本地工作台 HTTP 服务。
  *
- * @param {{root: string, host?: string, port?: number, fetchFn?: Function}} opts
+ * @param {{root: string, host?: string, port?: number, fetchFn?: Function, remoteConsole?: any, env?: Record<string, string | undefined>, gatewayUrl?: string}} opts
  */
 export function createStudioServer(opts = {}) {
   const root = resolve(String(opts.root || join(HERE, '..', 'memory')));
   const host = String(opts.host || '127.0.0.1');
   const port = Number.isInteger(opts.port) ? opts.port : 3737;
+  const remoteConsole = opts.remoteConsole || createRemoteConsole({ root, env: opts.env || process.env, gatewayUrl: opts.gatewayUrl });
   // 生产环境不传 opts.fetchFn 时必须回退到 globalThis.fetch，否则 sync-modelhub 会报 fetchFn is not a function
   const fetchFn = typeof opts.fetchFn === 'function' ? opts.fetchFn : globalThis.fetch;
   const getProxyStatus = typeof opts.getProxyStatus === 'function' ? opts.getProxyStatus : null;
@@ -815,6 +817,8 @@ export function createStudioServer(opts = {}) {
         opts.sharedProxy.server.emit('request', req, res);
         return;
       }
+
+      if (await remoteConsole.handle(req, res, url)) return;
 
       // 后台服务与实时日志中心（替代桌面 node/cmd 黑窗）
       if (method === 'GET' && (pathname === '/ops' || pathname === '/ops/' || pathname === '/logs')) {

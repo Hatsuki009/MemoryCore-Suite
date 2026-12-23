@@ -7,6 +7,7 @@ import { PROXY_UPSTREAM_PRESETS } from './memorycore/src/proxy-upstream.mjs';
 import { createStudioServer } from './memorycore/src/studio.mjs';
 
 const host = '127.0.0.1';
+const studioHost = process.env.ALLOW_LAN_HTTP_DEV === '1' ? '0.0.0.0' : host;
 const defaultRoot = fileURLToPath(new URL('./memorycore/memory', import.meta.url));
 
 export async function startSuite({ port = 3737, root = defaultRoot, upstream } = {}) {
@@ -40,7 +41,7 @@ export async function startSuite({ port = 3737, root = defaultRoot, upstream } =
     },
   });
   const studio = createStudioServer({
-    root, host, port, autoSync: false, sharedProxy: proxy,
+    root, host: studioHost, port, autoSync: false, sharedProxy: proxy,
     getProxyStatus() {
       const actualPort = studio.server.address()?.port ?? port;
       return {

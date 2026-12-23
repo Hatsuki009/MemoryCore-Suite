@@ -75,9 +75,12 @@
     "docs/ORGAN-PROTOCOL-v1.md",
     "docs/ORGAN-PROTOCOL-v1.en.md",
     "docs/PROJECT-EVOLUTION.md",
+    "docs/REMOTE-PROTOCOL-v1.md",
+    "docs/JSBRIDGE-v1.md",
     "LICENSE"
   ],
   "dependencies": {
+    "qrcode-generator": "^1.4.4",
     "segmentit": "^2.0.3"
   },
   "dsh": {

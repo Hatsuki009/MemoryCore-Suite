@@ -35,7 +35,8 @@
 ### 2. Channel-Organ 多 Bot 双轨与深度交互
 - **双轨协同**：每个 Bot / 群聊可独立指定「工作轨（反重力 / Codex / DSH / WorkBuddy / Qoder）」+「初始云端模型」+「客户端文件权限（只读 / 工作区可写 / 跨目录完全权限）」与「日常轨（Gemini / ChatGPT / DeepSeek 官方网页端或任意 ModelHub 供应商模型）」。
 - **来源标识与模糊搜索**：模型选择器按 `Codex 官方`、`反重力官方`、`网页端官方`、`Magpie 路由组`、`供应商 · <名称>` 彩色归类，支持多关键词即时搜索。
-- **引用与超长任务闭环**：原生解析 QQ 官方 `msg_elements` 引用原文（支持跨 Bot 引用）；长回复按段落自动分段发送（最高约 9,000 字直出）；本地 Agent 超时放宽至 10 分钟，支持 8 秒自动回执、4 分半提醒、`msg_id` 过期转存待取信箱（发 `/结果` 秒取），并在控制台支持点击指示灯实时查看思考过程与一键中止任务。
+- **强锁定网页端与图文双向传输**：官方网页端（Gemini / ChatGPT / DeepSeek）会话关系落盘持久化、三级找回原对话（除非显式 `/new` 否则绝不新建空白会话）；支持 QQ 图片/文件以附件直传网页端，以及抓取网页端生成大图（单轮最多 12 张）图文合并直发 QQ。
+- **无打扰连贯回复与无限续页闭环**：原生解析 QQ 官方 `msg_elements` 引用原文（支持跨 Bot 引用）；已取消 8 秒加载中提示保持聊天连贯性；单条字数放宽至 2,800 字（QQ 官方 5 条 ≈ 14,000 字直出，OneBot/微信单次最高 20 条），超长文本或多图自动转入分页队列，发 `/继续` 或 `/结果` 无限续取不漏字、不漏图；本地 Agent 超时放宽至 10 分钟，支持 4 分半提醒及控制台点击指示灯实时查看思考过程与一键中止任务。
 
 ### 3. 无黑窗静默常驻与 `/ops` 实时日志中心
 - 通过 `scripts/service-launcher.mjs` 在 Windows 下以 `Win32_Process.Create (ShowWindow=0)` 静默拉起 4 个核心服务，桌面零黑窗，支持 TCP 端口级幂等防重拉。
@@ -73,17 +74,27 @@ npm test -w channel-organ
 - **MemoryCore Studio**：`http://127.0.0.1:3737/`
 - **Bot 通道中心 (Channel-Organ)**：`http://127.0.0.1:3737/ext/im-gateway/`
 - **后台服务与实时日志中心**：`http://127.0.0.1:3737/ops`
+- **移动远程控制台 (PWA)**：`http://127.0.0.1:3737/m`（先在本机 `/ops` 生成一次性配对码）
 - **ModelHub 网关与治理台**：`http://127.0.0.1:3738/`
+
+### 移动远程控制台
+- `/m` 是 Mobile-First PWA：支持多 Bot/Agent 会话、实时思考流、指令发送、一键中止、DSH 通用审批（同意/拒绝）和三档记忆模式切换。
+- 设备通过 `/ops` 生成的两分钟单次配对码配对；Cookie 为 `HttpOnly + SameSite=Strict`，设备令牌只保存摘要并可从手机端撤销。
+- 默认只允许回环。HTTPS 隧道/反代必须显式配置 `MEMORYCORE_TRUSTED_PROXIES` 与 `MEMORYCORE_REMOTE_ORIGIN`，且只接受受信代理送来的 `x-forwarded-proto: https`。
+- 内网手机调试可显式设置 `ALLOW_LAN_HTTP_DEV=1`；该开关默认关闭，开启后仅放行回环与私网来源，并由套件入口将 Studio 绑定到 `0.0.0.0`。
+- 协议与原生桥接约定见 `memorycore/docs/REMOTE-PROTOCOL-v1.md`、`memorycore/docs/JSBRIDGE-v1.md`。本阶段不包含 Android / iOS / HarmonyOS 工程。
 
 ---
 
 ## 安全与隐私边界
 - 所有服务默认仅监听 `127.0.0.1`。
+- 移动入口不绕过既有 IM 绑定与 Agent 执行链；`3743` 控制面仅接受回环请求，跨子包只走 HTTP。
+- 二维码不携带长期令牌；配对成功前不设置 Cookie，配对码位于 URL fragment 且不进入请求日志。
 - 真实记忆库（`memorycore/memory/`）、通道运行态与凭据（`im-gateway/state/`、`logs/`）、模型供应商加密库（`modelhub/data/`）均位于本地 `.gitignore` 范围，严禁提交到远程仓库。
 - 网页端 CDP 桥接遇登录页或人机验证（CAPTCHA）严格中断并提示人工处理，绝不绕过。
 
 ---
 
 ## 演进路线（Roadmap）
-- **移动远程控制台（Android / iOS / HarmonyOS NEXT）**：参考 Orca 多端遥控理念，采用「统一远程控制协议 + Mobile-First PWA UI 内核 + 三端极薄原生壳（含纯血鸿蒙 ArkTS / `ArkWeb` 桥接）」架构，支持多会话实时思考流、一键中止与高危操作手机端审批。
+- **移动远程控制台（Android / iOS / HarmonyOS NEXT）**：已完成 Phase 2 的统一远程协议、`/m` Mobile-First PWA 与可选 `window.MemoryCoreNativeBridge` 探测钩子；后续三端极薄原生壳只需按 `JSBRIDGE-v1` 接入扫码、推送和角标。
 - **记忆自演化审阅队列**：定时睡眠整理自动发现矛盾与重复记忆，提供极简「批准 / 否决」审阅视图，保证长期记忆库越用越准。

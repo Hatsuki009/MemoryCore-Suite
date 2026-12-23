@@ -83,6 +83,8 @@ organ.setSalience(res.items[0].id, 'core', { organ: 'amygdala', note: '关键故
 
 五者读写同一份 `<memoryRoot>` 正本，没有第二份状态。`mem-proxy` 与 Studio 均默认仅绑定 `127.0.0.1` 环回口，不对外暴露。
 
+> **移动远程控制台**：Studio `3737` 提供 `/m` Mobile-First PWA，可在 `/ops` 生成一次性配对码后远程查看会话思考流、发送指令、中止任务、审批 DSH 工具调用并切换三档记忆模式。默认仍只允许回环；HTTPS 隧道与内网开发开关见 [REMOTE-PROTOCOL-v1.md](./docs/REMOTE-PROTOCOL-v1.md)。
+
 > **Codex Responses API 适配器**：如需在 Codex 中保留 OpenAI Responses API 并支持 `/persona` 零 Token 拦截与一键配置/自检/回滚，参见内置适配器 **[adapters/codex-memorycore-adapter/](./adapters/codex-memorycore-adapter/README.md)**（默认监听 `127.0.0.1:3741`，附带 `setup-codex-config.ps1`、`check-adapter.ps1` 与 `config.example.toml`）。
 
 ```bash

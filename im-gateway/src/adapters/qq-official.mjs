@@ -298,43 +298,126 @@ export function createQqOfficialAdapter(opts) {
   async function sendReply(replyContext, content) {
     const token = await getAccessToken();
     const msgId = String(replyContext.msgId || '');
-    const seq = (msgSeqMap.get(msgId) || 0) + 1;
-    if (msgId) {
-      msgSeqMap.set(msgId, seq);
-      if (msgSeqMap.size > 500) {
-        const firstKey = msgSeqMap.keys().next().value;
-        if (firstKey !== undefined) msgSeqMap.delete(firstKey);
+    const nextSeq = () => {
+      const s = (msgSeqMap.get(msgId) || 0) + 1;
+      if (msgId) {
+        msgSeqMap.set(msgId, s);
+        if (msgSeqMap.size > 500) {
+          const firstKey = msgSeqMap.keys().next().value;
+          if (firstKey !== undefined) msgSeqMap.delete(firstKey);
+        }
       }
+      return s;
+    };
+
+    const baseTarget = replyContext.groupOpenId
+      ? `${apiBase}/v2/groups/${encodeURIComponent(replyContext.groupOpenId)}`
+      : `${apiBase}/v2/users/${encodeURIComponent(String(replyContext.userOpenId || ''))}`;
+    const endpoint = `${baseTarget}/messages`;
+    const filesEndpoint = `${baseTarget}/files`;
+
+    // 识别本机 ModelHub 抓取的网页端图片标记 ![...](http://127.0.0.1:3738/api/webchat/media/<id>)
+    const rawText = String(content || '');
+    const LOCAL_IMG_RE = /!\[[^\]]*\]\((http:\/\/127\.0\.0\.1:3738\/api\/webchat\/media\/[A-Za-z0-9._-]+)\)/g;
+    /** @type {string[]} */
+    const imageUrls = [];
+    const textOnly = rawText.replace(LOCAL_IMG_RE, (_, u) => {
+      imageUrls.push(u);
+      return '';
+    }).replace(/\n{3,}/g, '\n\n').trim();
+
+    const postMsg = async (payload, logText = '') => {
+      const seq = nextSeq();
+      const res = await fetchFn(endpoint, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          authorization: `QQBot ${token}`,
+        },
+        body: JSON.stringify({
+          ...payload,
+          ...(msgId ? { msg_id: msgId, msg_seq: seq } : {}),
+        }),
+      });
+      if (!res.ok) {
+        const errText = await res.text().catch(() => '');
+        throw new Error(`QQ sendReply 失败：HTTP ${res.status} ${errText.slice(0, 160)}`);
+      }
+      const respData = await res.json().catch(() => ({ ok: true }));
+      if (logText) {
+        if (respData?.id) rememberQqMessage(String(respData.id), logText);
+        if (respData?.msg_idx) rememberQqMessage(String(respData.msg_idx), logText);
+      }
+      return respData;
+    };
+
+    /** @type {any} */
+    let lastResp = { ok: true };
+    if (imageUrls.length === 0) {
+      return postMsg({ content: textOnly || rawText, msg_type: 0 }, textOnly || rawText);
     }
 
-    const endpoint = replyContext.groupOpenId
-      ? `${apiBase}/v2/groups/${encodeURIComponent(replyContext.groupOpenId)}/messages`
-      : `${apiBase}/v2/users/${encodeURIComponent(String(replyContext.userOpenId || ''))}/messages`;
-
-    const res = await fetchFn(endpoint, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        authorization: `QQBot ${token}`,
-      },
-      body: JSON.stringify({
-        content: String(content || ''),
-        msg_type: 0,
-        ...(msgId ? { msg_id: msgId, msg_seq: seq } : {}),
+    // 并行上传所有图片换取 file_info，首张与正文合并为同一条 msg_type: 7 消息发出，避免拆条慢发
+    const uploadResults = await Promise.all(
+      imageUrls.map(async (imgUrl) => {
+        try {
+          const imgRes = await fetchFn(imgUrl);
+          if (!imgRes.ok) return { imgUrl, fileInfo: '' };
+          const arrBuf = await imgRes.arrayBuffer();
+          const b64 = Buffer.from(arrBuf).toString('base64');
+          const upRes = await fetchFn(filesEndpoint, {
+            method: 'POST',
+            headers: {
+              'content-type': 'application/json',
+              authorization: `QQBot ${token}`,
+            },
+            body: JSON.stringify({
+              file_type: 1,
+              file_data: b64,
+              srv_send_msg: false,
+            }),
+          });
+          if (!upRes.ok) return { imgUrl, fileInfo: '' };
+          const upJson = await upRes.json().catch(() => ({}));
+          return { imgUrl, fileInfo: String(upJson?.file_info || '') };
+        } catch {
+          return { imgUrl, fileInfo: '' };
+        }
       }),
-    });
-    if (!res.ok) {
-      const errText = await res.text().catch(() => '');
-      throw new Error(`QQ sendReply 失败：HTTP ${res.status} ${errText.slice(0, 160)}`);
+    );
+
+    const readyMedia = uploadResults.filter((x) => x.fileInfo);
+    const failedUrls = uploadResults.filter((x) => !x.fileInfo).map((x) => x.imgUrl);
+
+    if (readyMedia.length > 0) {
+      // 第一张图片与正文合并为一条图文富媒体消息发出（既省条数又不分裂）
+      const firstCaption = [
+        textOnly,
+        failedUrls.length ? `🖼️ 另有 ${failedUrls.length} 张图未直传，可本机查看：\n${failedUrls.join('\n')}` : '',
+      ].filter(Boolean).join('\n\n');
+      lastResp = await postMsg({
+        content: firstCaption || ' ',
+        msg_type: 7,
+        media: { file_info: readyMedia[0].fileInfo },
+      }, firstCaption);
+
+      // 其余已并行上传好的图片紧随其后连发（QQ 官方 msg_type: 7 每条仅承载单个 file_info）
+      for (let i = 1; i < readyMedia.length; i += 1) {
+        lastResp = await postMsg({
+          content: ' ',
+          msg_type: 7,
+          media: { file_info: readyMedia[i].fileInfo },
+        });
+      }
+      return lastResp;
     }
-    const respData = await res.json().catch(() => ({ ok: true }));
-    if (respData?.id) {
-      rememberQqMessage(String(respData.id), String(content || ''));
-    }
-    if (respData?.msg_idx) {
-      rememberQqMessage(String(respData.msg_idx), String(content || ''));
-    }
-    return respData;
+
+    // 全部图片均未能直传时，把正文和所有本机原图链接合并为 1 条消息一次发完
+    const fallbackText = [
+      textOnly,
+      `🖼️ 已抓取到 ${failedUrls.length} 张网页端图片（QQ 官方接口未放行直传，可本机查看原图）：\n${failedUrls.join('\n')}`,
+    ].filter(Boolean).join('\n\n');
+    return postMsg({ content: fallbackText, msg_type: 0 }, fallbackText);
   }
 
   /**

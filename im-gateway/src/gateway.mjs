@@ -13,6 +13,7 @@ import { createLocalAgentRunner } from './backends/local-agents.mjs';
 import { formatImReply, redactOutboundText, splitImReplyChunks } from './redact.mjs';
 import { createRoomEngine } from './room-engine.mjs';
 import { createSessionController } from './session-controller.mjs';
+import { createControlPlane } from './control-plane.mjs';
 
 const CONSOLE_HTML_PATH = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 'console.html');
 const ROOM_HTML_PATH = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 'room.html');
@@ -40,6 +41,14 @@ function writeJsonAtomic(filePath, data) {
  */
 function trimSlash(url) {
   return String(url || '').replace(/\/+$/, '');
+}
+
+function isLoopbackAddress(raw) {
+  let address = String(raw || '').trim().toLowerCase();
+  if (address.startsWith('::ffff:')) address = address.slice(7);
+  const zone = address.indexOf('%');
+  if (zone >= 0) address = address.slice(0, zone);
+  return address === '127.0.0.1' || address === '::1' || address.startsWith('127.');
 }
 
 /**
@@ -90,6 +99,7 @@ function sendJson(res, status, data) {
  *   workspaceCwd?: string,
  *   dshEngine?: ReturnType<typeof createDshEngine>,
  *   localAgents?: ReturnType<typeof createLocalAgentRunner>,
+ *   approvalProviders?: Array<{source: string, list: () => any[], resolve: (input: any) => any}>,
  *   openaiBaseUrl?: string,
  *   model?: string,
  *   openaiApiKey?: string,
@@ -122,6 +132,8 @@ export function createImGateway(opts) {
   const fetchFn = opts.fetchFn ?? fetch;
   const logger = opts.logger ?? console;
   const configPath = opts.configPath ? path.resolve(opts.configPath) : '';
+  /** @type {ReturnType<typeof createControlPlane> | null} */
+  let controlPlane = null;
 
   const dshEngine = opts.dshEngine ?? createDshEngine({
     stateDir: opts.stateDir,
@@ -129,6 +141,7 @@ export function createImGateway(opts) {
     ownerPreset,
     nonOwnerPreset,
     fetchFn,
+    onApprovalChange: (event) => controlPlane?.notifyApprovalEvent(event),
     logger,
   });
 
@@ -369,11 +382,11 @@ export function createImGateway(opts) {
   async function handleEnvelope(env, sendReply) {
     const adapterId = /** @type {any} */ (env).adapterId || '';
     const isOwner = env.isOwner || sessions.isOwner(env.platform, env.senderId, adapterId);
-    const enriched = { ...env, isOwner, ...(adapterId ? { adapterId } : {}) };
+    const enriched = /** @type {any} */ ({ ...env, isOwner, ...(adapterId ? { adapterId } : {}) });
 
     // 优先检查 Tobs 风格快速配对码（支持「配对 1234」、「pair 1234」或直接发 4 位纯数字「1234」；已放行账号也可借此把群或特定账号加入专属列表）
     const pairMatch = /^(?:(?:配对|绑定|pair|bind)\s+)?#?(\d{4,6})$/i.exec(enriched.text.trim());
-    if (pairingState.active && Date.now() <= pairingState.expiresAt && pairMatch && pairMatch[1] === pairingState.code) {
+    if (!enriched.trustedRemote && pairingState.active && Date.now() <= pairingState.expiresAt && pairMatch && pairMatch[1] === pairingState.code) {
       const targetAcc = pairingState.targetAccount === '__auto__' ? adapterId : pairingState.targetAccount;
       if (!targetAcc || (targetAcc !== '__global__' && targetAcc !== adapterId)) {
         return { handled: true, paired: false, reason: 'account_mismatch' };
@@ -450,7 +463,7 @@ export function createImGateway(opts) {
       return { handled: true, paired: true, binding: bound };
     }
 
-    if (!sessions.isAllowed(enriched)) {
+    if (!enriched.trustedRemote && !sessions.isAllowed(enriched)) {
       // 记录最近被拦截的陌生入站 ID，便于用户在控制台一键认领
       const existIdx = recentUnpaired.findIndex((x) => x.platform === enriched.platform && x.senderId === enriched.senderId && x.channelId === enriched.channelId);
       if (existIdx >= 0) recentUnpaired.splice(existIdx, 1);
@@ -478,7 +491,7 @@ export function createImGateway(opts) {
     }
 
     const channelKey = JSON.stringify([enriched.platform, adapterId, enriched.channelType, enriched.channelId]);
-    const cmd = parseImCommand(enriched.text);
+    const cmd = enriched.trustedRemote ? null : parseImCommand(enriched.text);
 
     if (cmd) {
       if (cmd.kind === 'role') {
@@ -695,20 +708,32 @@ export function createImGateway(opts) {
       }
     }
 
-    // 常规消息：优先本地 0 Token 拦截 /结果 /取回（秒取超 5 分钟未自动弹出的长任务结果）
+    // 常规消息：优先本地 0 Token 拦截 /结果 /取回 /继续 /下一页（秒取长任务结果或超 5 条续页）
     const scopedChEarly = adapterId
       ? [enriched.channelType, adapterId, enriched.channelId].map(encodeURIComponent).join(':')
       : enriched.channelId;
     const earlyBindingKey = `${enriched.platform}:${scopedChEarly}`;
-    if (/^\/(?:结果|取回|result)$/i.test(String(enriched.text || '').trim())) {
+    if (!enriched.trustedRemote && /^\/(?:结果|取回|result|继续|下一页|next)$/i.test(String(enriched.text || '').trim())) {
       const pendingBox = pendingDeliveries.get(earlyBindingKey);
       if (pendingBox && Array.isArray(pendingBox.chunks) && pendingBox.chunks.length) {
-        for (const part of pendingBox.chunks) {
-          await sendReply(enriched.replyContext, part);
+        const isQqOff = enriched.platform === 'qq' && enriched.adapter === 'qq-official';
+        const batchSize = isQqOff ? 5 : 20;
+        const batch = pendingBox.chunks.slice(0, batchSize);
+        const rest = pendingBox.chunks.slice(batchSize);
+        for (let i = 0; i < batch.length; i += 1) {
+          const isLastInBatch = i === batch.length - 1;
+          const partText = (isLastInBatch && rest.length > 0)
+            ? `${batch[i]}\n\n…（还有剩余 ${rest.length} 段，发「/继续」查看下一页）`
+            : batch[i];
+          await sendReply(enriched.replyContext, partText);
         }
-        pendingDeliveries.delete(earlyBindingKey);
-        const rec = recentCompleted.get(earlyBindingKey);
-        if (rec) rec.undelivered = false;
+        if (rest.length > 0) {
+          pendingDeliveries.set(earlyBindingKey, { ...pendingBox, chunks: rest });
+        } else {
+          pendingDeliveries.delete(earlyBindingKey);
+          const rec = recentCompleted.get(earlyBindingKey);
+          if (rec) rec.undelivered = false;
+        }
         return { handled: true, command: 'result', ok: true };
       }
       const running = [...inFlightTasks.values()].find((t) => t.bindingKey === earlyBindingKey);
@@ -717,7 +742,7 @@ export function createImGateway(opts) {
         await sendReply(enriched.replyContext, `⏳ 当前仍有任务正在通过 ${running.engineLabel} 处理中（已运行 ${sec}s），完成后可再发「/结果」取回。`);
         return { handled: true, command: 'result', ok: true };
       }
-      await sendReply(enriched.replyContext, '当前没有待取回的长任务结果。');
+      await sendReply(enriched.replyContext, '当前没有待取回或待续页的内容。');
       return { handled: true, command: 'result', ok: true };
     }
 
@@ -758,7 +783,9 @@ export function createImGateway(opts) {
     } else {
       activeEngine = effClientEngine && VALID_ENGINES.has(effClientEngine) ? effClientEngine : backendMode;
     }
-    const flightId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    const flightId = enriched.trustedRemote && enriched.flightId
+      ? String(enriched.flightId)
+      : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
     const scopedCh = adapterId
       ? [enriched.channelType, adapterId, enriched.channelId].map(encodeURIComponent).join(':')
       : enriched.channelId;
@@ -773,8 +800,11 @@ export function createImGateway(opts) {
     const pushTrace = (/** @type {string} */ kind, /** @type {string} */ text) => {
       const clean = String(text || '').trim();
       if (!clean) return;
-      flightTrace.push({ at: Date.now(), kind, text: clean.slice(0, 1500) });
+      const at = Date.now();
+      const clipped = clean.slice(0, 1500);
+      flightTrace.push({ at, kind, text: clipped });
       if (flightTrace.length > 60) flightTrace.shift();
+      controlPlane?.taskTrace({ bindingKey, taskId: flightId, kind, text: clipped, at });
     };
     const flightAbort = new AbortController();
     inFlightControllers.set(flightId, flightAbort);
@@ -792,16 +822,18 @@ export function createImGateway(opts) {
       preview: String(enriched.text || '').replace(/\s+/g, ' ').trim().slice(0, 40),
       trace: flightTrace,
     });
-    let slowAckSent = false;
+    controlPlane?.taskStarted({
+      bindingKey,
+      taskId: flightId,
+      engineLabel,
+      preview: String(enriched.text || '').trim(),
+      startedAt: Date.now(),
+    });
+    // 已取消 8 秒加载中提示（避免打断聊天连贯性并节省 QQ 被动回复条数配额）
+    const slowAckSent = false;
     let longWarnSent = false;
     /** @type {ReturnType<typeof setTimeout> | null} */
-    const slowAckTimer = (!opts.fetchFn && (enriched.platform === 'qq' || enriched.platform === 'wechat'))
-      ? setTimeout(() => {
-        if (!inFlightTasks.has(flightId)) return;
-        slowAckSent = true;
-        Promise.resolve(sendReply(enriched.replyContext, `⏳ 已收到，正在通过 ${engineLabel} 处理中，请稍候…`)).catch(() => {});
-      }, 8000)
-      : null;
+    const slowAckTimer = null;
     /** @type {ReturnType<typeof setTimeout> | null} */
     const longWarnTimer = (!opts.fetchFn && enriched.platform === 'qq')
       ? setTimeout(() => {
@@ -814,6 +846,9 @@ export function createImGateway(opts) {
     /** @type {Record<string, any>} */
     let result;
     let usedFallback3742 = false;
+    let terminalState = 'failed';
+    let terminalReply = '';
+    let terminalError = '';
     try {
 
     if (activeEngine === 'agy') {
@@ -950,6 +985,7 @@ export function createImGateway(opts) {
           isOwner: enriched.isOwner,
           channelType: enriched.channelType,
           text: enriched.text,
+          approvalSessionKey: bindingKey,
           memoryContext: memorySnippet,
           onProgress: enriched.channelType === 'dm'
             ? async (message) => {
@@ -1018,7 +1054,20 @@ export function createImGateway(opts) {
         if (memorySnippet) sysParts.push(`【相关记忆】\n${memorySnippet}`);
         messages.push({ role: 'system', content: sysParts.join('\n\n') });
       }
-      messages.push({ role: 'user', content: dispatchText });
+      const outboundAttachments = Array.isArray(enriched.attachments)
+        ? enriched.attachments
+          .map((a) => ({
+            url: String(a?.url || '').trim(),
+            filename: String(a?.filename || a?.name || '').trim(),
+            contentType: String(a?.content_type || a?.contentType || '').trim(),
+            size: Number(a?.size || 0) || 0,
+          }))
+          .filter((a) => /^https?:\/\//i.test(a.url))
+          .slice(0, 4)
+        : [];
+      const finalUserText = String(dispatchText || '').trim()
+        || (outboundAttachments.length ? '请查看我发送的图片或文件附件。' : '');
+      messages.push({ role: 'user', content: finalUserText });
 
       const forceSyncPersona = effMemoryProxy && pendingPersonaSync.get(channelKey) === binding.epoch;
 
@@ -1033,7 +1082,7 @@ export function createImGateway(opts) {
       };
       if (openaiApiKey) headers.authorization = `Bearer ${openaiApiKey}`;
 
-      pushTrace('stage', `正在请求 ${engineLabel} 生成回复…`);
+      pushTrace('stage', `正在请求 ${engineLabel} 生成回复…${outboundAttachments.length ? `（含 ${outboundAttachments.length} 个附件）` : ''}`);
       const chatRes = await fetchFn(`${openaiBaseUrl}/chat/completions`, {
         method: 'POST',
         headers,
@@ -1041,6 +1090,7 @@ export function createImGateway(opts) {
         body: JSON.stringify({
           model: effChatModel || defaultModel,
           messages,
+          ...(outboundAttachments.length ? { webchat_attachments: outboundAttachments } : {}),
         }),
       });
       /** @type {Record<string, any>} */
@@ -1070,6 +1120,8 @@ export function createImGateway(opts) {
 
     // 默认优先指向客户端；客户端未启动或未登录时自动拉起并切换至本地 3742 工作台并明确提示
     if (sessions.resolveSessionCoords(enriched).sessionId !== sessionId) {
+      terminalState = 'aborted';
+      terminalError = '会话记忆模式或角色已变更，本轮任务已中止';
       return { handled: true, stale: true };
     }
     if (!result?.noReplay && activeEngine !== 'strategy-router' && !opts.fetchFn && needsFallbackTo3742(result)) {
@@ -1104,6 +1156,8 @@ export function createImGateway(opts) {
     }
 
     if (sessions.resolveSessionCoords(enriched).sessionId !== sessionId) {
+      terminalState = 'aborted';
+      terminalError = '会话记忆模式或角色已变更，本轮任务已中止';
       return { handled: true, stale: true };
     }
     if (result?.pendingConfirm?.confirmCode && result?.taskId) {
@@ -1113,6 +1167,8 @@ export function createImGateway(opts) {
         { shareFacts: binding.shareFacts, channelType: enriched.channelType },
       );
       await sendReply(enriched.replyContext, prompt);
+      terminalState = 'waiting_approval';
+      terminalError = '等待高危操作确认';
       return { handled: true, waitingConfirm: true, taskId: result.taskId };
     }
 
@@ -1124,6 +1180,9 @@ export function createImGateway(opts) {
       shareFacts: binding.shareFacts,
       channelType: enriched.channelType,
     });
+    terminalState = result.ok ? 'completed' : 'failed';
+    terminalReply = result.ok ? cleanedFull : '';
+    terminalError = result.ok ? '' : String(result.error || rawReply || '任务执行失败').slice(0, 1000);
     const savedReplyId = saveFullReply(cleanedFull, binding.activeRoleId, {
       platform: enriched.platform,
       botName: binding.botName || incomingBotName || enriched.platform,
@@ -1136,32 +1195,73 @@ export function createImGateway(opts) {
       ? routerUrl
       : `${organUrl}/ext/im-gateway/reply/${savedReplyId}`;
     const usedAckCount = (slowAckSent ? 1 : 0) + (longWarnSent ? 1 : 0);
-    const replyChunks = splitImReplyChunks(rawReply, {
-      artifacts: Array.isArray(result.artifacts) ? result.artifacts : [],
-      chunkChars: 1800,
-      maxChunks: Math.max(1, 5 - usedAckCount),
-      dashboardUrl: replyViewUrl,
-      shareFacts: binding.shareFacts,
-      channelType: enriched.channelType,
-    });
+    const isQqOfficial = enriched.platform === 'qq' && enriched.adapter === 'qq-official';
+    const pageLimit = isQqOfficial ? Math.max(1, 5 - usedAckCount) : 20;
+
+    // 拆出网页端图片标记，按每条消息配额精确分页（避免 QQ 官方 5 条硬上限吞掉第 6+ 张图）
+    const LOCAL_IMG_TOKEN_RE = /!\[[^\]]*\]\(http:\/\/127\.0\.0\.1:3738\/api\/webchat\/media\/[A-Za-z0-9._-]+\)/g;
+    const rawStr = String(rawReply || '');
+    const extractedImages = rawStr.match(LOCAL_IMG_TOKEN_RE) || [];
+    const textWithoutImages = rawStr.replace(LOCAL_IMG_TOKEN_RE, '').replace(/\n{3,}/g, '\n\n').trim();
+
+    /** @type {string[]} */
+    let allChunks;
+    if (extractedImages.length > 0 && isQqOfficial) {
+      const textChunks = textWithoutImages
+        ? splitImReplyChunks(textWithoutImages, {
+          artifacts: Array.isArray(result.artifacts) ? result.artifacts : [],
+          chunkChars: 2800,
+          maxChunks: 40,
+          dashboardUrl: replyViewUrl,
+          shareFacts: binding.shareFacts,
+          channelType: enriched.channelType,
+        })
+        : [];
+      // 首张图与第一段正文合并为 1 条图文消息，其余每张图占 1 条（精准匹配 QQ 官方 msg_type: 7 配额）
+      if (textChunks.length > 0) {
+        allChunks = [`${textChunks[0]}\n\n${extractedImages[0]}`, ...textChunks.slice(1), ...extractedImages.slice(1)];
+      } else {
+        allChunks = [...extractedImages];
+      }
+    } else {
+      allChunks = splitImReplyChunks(rawReply, {
+        artifacts: Array.isArray(result.artifacts) ? result.artifacts : [],
+        chunkChars: 2800,
+        maxChunks: 40,
+        dashboardUrl: replyViewUrl,
+        shareFacts: binding.shareFacts,
+        channelType: enriched.channelType,
+      });
+    }
+
+    const replyChunks = allChunks.slice(0, pageLimit);
+    const overflowChunks = allChunks.slice(pageLimit);
+    if (overflowChunks.length > 0 && replyChunks.length > 0) {
+      const overflowImgCount = overflowChunks.filter((c) => c.includes('/api/webchat/media/')).length;
+      const hint = overflowImgCount > 0
+        ? `（还有剩余 ${overflowChunks.length} 条/含 ${overflowImgCount} 张图，发「/继续」秒取剩余）`
+        : `…（还有剩余 ${overflowChunks.length} 段，发「/继续」查看下一页）`;
+      // 把提示附在第一条带文字的块里（避免附在纯图块里把文字拆丢）
+      replyChunks[0] = `${replyChunks[0]}\n\n${hint}`;
+    }
     let undelivered = false;
     try {
       for (const part of replyChunks) {
         await sendReply(enriched.replyContext, part);
       }
+      if (overflowChunks.length > 0) {
+        pendingDeliveries.set(bindingKey, {
+          chunks: overflowChunks,
+          replyId: savedReplyId,
+          savedAt: Date.now(),
+          engineLabel,
+        });
+      }
     } catch (sendErr) {
       // QQ 官方 msg_id 超过 5 分钟过期拒收时，自动转存完整结果至待取信箱（发 /结果 即可秒取）
       undelivered = true;
-      const fullChunks = splitImReplyChunks(rawReply, {
-        artifacts: Array.isArray(result.artifacts) ? result.artifacts : [],
-        chunkChars: 1800,
-        maxChunks: 5,
-        dashboardUrl: replyViewUrl,
-        shareFacts: binding.shareFacts,
-        channelType: enriched.channelType,
-      });
       pendingDeliveries.set(bindingKey, {
-        chunks: fullChunks,
+        chunks: allChunks,
         replyId: savedReplyId,
         savedAt: Date.now(),
         engineLabel,
@@ -1178,6 +1278,7 @@ export function createImGateway(opts) {
       engineLabel,
       undelivered,
       preview: String(enriched.text || '').replace(/\s+/g, ' ').trim().slice(0, 60),
+      reply: cleanedFull.slice(0, 4000),
       trace: flightTrace.slice(-60),
     });
 
@@ -1198,8 +1299,39 @@ export function createImGateway(opts) {
       if (longWarnTimer) clearTimeout(longWarnTimer);
       inFlightControllers.delete(flightId);
       inFlightTasks.delete(flightId);
+      if (terminalState === 'failed' && /abort|中止/i.test(terminalError)) terminalState = 'aborted';
+      controlPlane?.taskFinished({
+        bindingKey,
+        taskId: flightId,
+        state: terminalState,
+        ok: terminalState === 'completed',
+        reply: terminalReply,
+        error: terminalError || (terminalState === 'failed' ? '任务执行异常' : ''),
+      });
     }
   }
+
+  const approvalProviders = [];
+  if (typeof dshEngine.listApprovals === 'function' && typeof dshEngine.resolveApprovalById === 'function') {
+    approvalProviders.push({
+      source: 'dsh',
+      list: () => dshEngine.listApprovals(),
+      resolve: (input) => dshEngine.resolveApprovalById(input),
+    });
+  }
+  if (Array.isArray(opts.approvalProviders)) {
+    approvalProviders.push(...opts.approvalProviders);
+  }
+  controlPlane = createControlPlane({
+    sessions,
+    approvalProviders,
+    getInFlight: () => inFlightTasks,
+    getControllers: () => inFlightControllers,
+    getRecent: () => recentCompleted,
+    getDefaultEngine: () => backendMode,
+    runCommand: (env, sendReply) => handleEnvelope(/** @type {any} */ (env), sendReply),
+    logger,
+  });
 
   /**
    * @param {any} adapter
@@ -1402,6 +1534,70 @@ export function createImGateway(opts) {
             backendMode,
             adapters: [...adapters.values()].map((a) => a.getStatus()),
           });
+          return;
+        }
+
+        if (url.pathname.startsWith('/api/v1/im/control')) {
+          if (!isLoopbackAddress(req.socket.remoteAddress)) {
+            sendJson(res, 403, { ok: false, error: 'loopback_only' });
+            return;
+          }
+          if (req.method === 'GET' && url.pathname === '/api/v1/im/control/stream') {
+            await controlPlane.stream(req, res);
+            return;
+          }
+          if (req.method === 'GET' && url.pathname === '/api/v1/im/control/sessions') {
+            sendJson(res, 200, await controlPlane.listSessions());
+            return;
+          }
+          if (req.method === 'GET' && url.pathname === '/api/v1/im/control/approvals') {
+            sendJson(res, 200, { ok: true, items: await controlPlane.listApprovals() });
+            return;
+          }
+          const sessionActionMatch = /^\/api\/v1\/im\/control\/sessions\/([^/]+)\/(command|abort|memory-mode)$/.exec(url.pathname);
+          if (sessionActionMatch) {
+            const sessionId = decodeURIComponent(sessionActionMatch[1]);
+            const action = sessionActionMatch[2];
+            const expectedMethod = action === 'memory-mode' ? 'PUT' : 'POST';
+            if (req.method !== expectedMethod) {
+              sendJson(res, 405, { ok: false, error: 'method_not_allowed' });
+              return;
+            }
+            let body = {};
+            try {
+              const raw = await readRawBody(req);
+              body = JSON.parse(raw.toString('utf8') || '{}');
+            } catch {
+              sendJson(res, 400, { ok: false, error: 'invalid_json' });
+              return;
+            }
+            const out = await (action === 'command'
+              ? controlPlane.command(sessionId, body, req.headers['idempotency-key'])
+              : (action === 'abort'
+                ? controlPlane.abort(sessionId, body)
+                : controlPlane.setMemoryMode(sessionId, body)));
+            sendJson(res, out.status, out.body);
+            return;
+          }
+          const approvalMatch = /^\/api\/v1\/im\/control\/approvals\/([^/]+)$/.exec(url.pathname);
+          if (approvalMatch) {
+            if (req.method !== 'POST') {
+              sendJson(res, 405, { ok: false, error: 'method_not_allowed' });
+              return;
+            }
+            let body = {};
+            try {
+              const raw = await readRawBody(req);
+              body = JSON.parse(raw.toString('utf8') || '{}');
+            } catch {
+              sendJson(res, 400, { ok: false, error: 'invalid_json' });
+              return;
+            }
+            const out = await controlPlane.resolveApproval(decodeURIComponent(approvalMatch[1]), body);
+            sendJson(res, out.status, out.body);
+            return;
+          }
+          sendJson(res, 404, { ok: false, error: 'not_found' });
           return;
         }
 
@@ -2211,6 +2407,7 @@ export function createImGateway(opts) {
     adapters,
     roomEngine,
     pendingConfirmTasks,
+    controlPlane: /** @type {ReturnType<typeof createControlPlane>} */ (controlPlane),
     registerAdapter,
     handleEnvelope,
     createControlServer,

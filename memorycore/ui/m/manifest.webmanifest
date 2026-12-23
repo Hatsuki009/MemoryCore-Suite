@@ -1,0 +1,19 @@
+{
+  "name": "MemoryCore Remote",
+  "short_name": "MC Remote",
+  "description": "MemoryCore 移动远程控制台",
+  "start_url": "/m/",
+  "scope": "/m/",
+  "display": "standalone",
+  "background_color": "#080c17",
+  "theme_color": "#0b1020",
+  "lang": "zh-CN",
+  "icons": [
+    {
+      "src": "/m/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

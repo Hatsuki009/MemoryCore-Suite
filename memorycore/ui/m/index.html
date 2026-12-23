@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b1020">
+  <meta name="description" content="MemoryCore 移动远程控制台">
+  <link rel="manifest" href="/m/manifest.webmanifest">
+  <link rel="icon" href="/m/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/m/style.css">
+  <title>MemoryCore Remote</title>
+</head>
+<body>
+  <div id="pairing" class="pairing">
+    <form id="pairForm" class="pair-card">
+      <img src="/m/icon.svg" alt="" class="pair-logo">
+      <p class="eyebrow">MEMORYCORE REMOTE</p>
+      <h1>连接你的控制台</h1>
+      <p class="muted">在电脑上打开 <code>/ops</code>，生成一次性配对码，然后在这里输入。配对码两分钟内有效。</p>
+      <label for="pairCode">一次性配对码</label>
+      <input id="pairCode" name="code" inputmode="text" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="16" placeholder="例如 K7M2P9QX" required>
+      <label for="deviceName">设备名称</label>
+      <input id="deviceName" name="deviceName" maxlength="60" placeholder="我的手机">
+      <button id="pairSubmit" class="primary" type="submit">配对并连接</button>
+      <button id="scanPair" class="secondary" type="button" hidden>调用原生扫码</button>
+      <p id="pairError" class="error" role="alert"></p>
+    </form>
+  </div>
+
+  <div id="shell" class="shell" hidden>
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">MEMORYCORE</p>
+        <h1 id="viewTitle">会话</h1>
+      </div>
+      <div id="connection" class="connection" data-state="connecting"><span></span><b>连接中</b></div>
+    </header>
+
+    <main>
+      <section id="sessionsView" class="view">
+        <div class="section-heading">
+          <div>
+            <h2>Bot / Agent 会话</h2>
+            <p>实时思考、任务控制和远程审批</p>
+          </div>
+          <button id="refreshSessions" class="icon-button" type="button" aria-label="刷新会话">↻</button>
+        </div>
+        <div id="sessionList" class="card-list"></div>
+        <div id="emptySessions" class="empty" hidden>
+          <strong>还没有可控制的会话</strong>
+          <span>先在 IM 网关建立绑定，或从现有 Bot 发一条消息。</span>
+        </div>
+      </section>
+
+      <section id="sessionView" class="view" hidden>
+        <button id="backToSessions" class="text-button" type="button">← 返回会话</button>
+        <div class="session-hero">
+          <div>
+            <p id="sessionBot" class="eyebrow"></p>
+            <h2 id="sessionTitle"></h2>
+            <p id="sessionMeta" class="muted"></p>
+          </div>
+          <span id="sessionStatus" class="pill"></span>
+        </div>
+
+        <div class="mode-card">
+          <div>
+            <strong>记忆模式</strong>
+            <p>共享全局事实、角色物理隔离，或完全绕过记忆层。</p>
+          </div>
+          <div id="memoryModes" class="segmented" role="group" aria-label="记忆模式">
+            <button type="button" data-mode="shared">共享</button>
+            <button type="button" data-mode="isolated">隔离</button>
+            <button type="button" data-mode="bypass">直通</button>
+          </div>
+        </div>
+
+        <div id="timeline" class="timeline" aria-live="polite"></div>
+
+        <form id="commandForm" class="composer">
+          <textarea id="commandText" rows="2" maxlength="20000" placeholder="发送一条指令…" required></textarea>
+          <div class="composer-actions">
+            <button id="abortTask" class="danger" type="button" hidden>中止任务</button>
+            <button id="sendCommand" class="primary compact" type="submit">发送</button>
+          </div>
+        </form>
+      </section>
+
+      <section id="approvalsView" class="view" hidden>
+        <div class="section-heading">
+          <div>
+            <h2>远程审批</h2>
+            <p>仅显示仍待处理的工具与高危操作</p>
+          </div>
+          <button id="refreshApprovals" class="icon-button" type="button" aria-label="刷新审批">↻</button>
+        </div>
+        <div id="approvalList" class="card-list"></div>
+        <div id="emptyApprovals" class="empty" hidden>
+          <strong>当前没有待审批操作</strong>
+          <span>新的审批请求会实时出现在这里。</span>
+        </div>
+      </section>
+
+      <section id="settingsView" class="view" hidden>
+        <div class="section-heading">
+          <div>
+            <h2>此设备</h2>
+            <p>配对信息与连接安全状态</p>
+          </div>
+        </div>
+        <div class="info-card">
+          <div><span>设备</span><strong id="deviceNameView">-</strong></div>
+          <div><span>设备 ID</span><strong id="deviceIdView">-</strong></div>
+          <div><span>连接</span><strong id="transportView">-</strong></div>
+          <div><span>原生桥</span><strong id="bridgeView">未检测到</strong></div>
+        </div>
+        <button id="revokeDevice" class="danger wide" type="button">移除并断开此设备</button>
+      </section>
+    </main>
+
+    <nav class="bottom-nav" aria-label="主导航">
+      <button type="button" data-tab="sessions" class="active"><span>◫</span><b>会话</b></button>
+      <button type="button" data-tab="approvals"><span>◇</span><b>审批</b><i id="approvalBadge" hidden>0</i></button>
+      <button type="button" data-tab="settings"><span>⌁</span><b>设置</b></button>
+    </nav>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <script type="module" src="/m/app.js"></script>
+</body>
+</html>

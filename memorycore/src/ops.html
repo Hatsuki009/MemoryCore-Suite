@@ -88,6 +88,20 @@
       padding: 8px 14px; border-radius: 10px; font-size: 12.5px;
     }
     .toast.show { display: block; }
+    .remote-panel {
+      display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 18px; align-items: center;
+      background: var(--card); border: 1px solid var(--border-hi); border-radius: 16px; padding: 16px 18px;
+    }
+    .remote-panel p { margin: 5px 0 0; color: var(--muted); font-size: 12px; }
+    .remote-pair { display: flex; align-items: center; justify-content: flex-end; gap: 14px; }
+    .remote-qr { width: 132px; height: 132px; border-radius: 12px; background: #fff; padding: 6px; }
+    .remote-qr svg { display: block; width: 100%; height: 100%; }
+    .remote-code { font-family: ui-monospace, Consolas, monospace; font-size: 22px; font-weight: 800; letter-spacing: .12em; }
+    .remote-expiry { color: var(--muted); font-size: 11px; }
+    @media (max-width: 760px) {
+      .remote-panel { grid-template-columns: 1fr; }
+      .remote-pair { justify-content: flex-start; }
+    }
   </style>
 </head>
 <body>
@@ -102,6 +116,21 @@
 
   <main class="wrap">
     <section id="svcCards" class="cards"></section>
+
+    <section class="remote-panel">
+      <div>
+        <strong>📱 移动远程控制台</strong>
+        <p>生成一次性配对码，在手机打开 <a href="/m/" style="color:var(--accent)">/m</a> 扫码或手动输入。配对码两分钟有效且仅可使用一次。</p>
+      </div>
+      <div class="remote-pair">
+        <div id="remoteQrBox" hidden></div>
+        <div>
+          <div id="remoteCode" class="remote-code">尚未生成</div>
+          <div id="remoteExpiry" class="remote-expiry">默认仅允许本机访问</div>
+          <button id="createPairBtn" type="button" style="margin-top:8px;">生成配对码</button>
+        </div>
+      </div>
+    </section>
 
     <section class="term-panel">
       <div class="term-head">
@@ -138,6 +167,39 @@
       el.classList.add('show');
       setTimeout(() => el.classList.remove('show'), 2600);
     }
+
+    async function createRemotePairing() {
+      const btn = document.getElementById('createPairBtn');
+      const code = document.getElementById('remoteCode');
+      const expiry = document.getElementById('remoteExpiry');
+      const qrBox = document.getElementById('remoteQrBox');
+      btn.disabled = true;
+      try {
+        const res = await fetch('/api/remote/v1/pairing/start', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: '{}',
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || '生成失败');
+        code.textContent = data.code;
+        const minutes = Math.max(1, Math.round((data.expiresAt - Date.now()) / 60000));
+        expiry.textContent = `约 ${minutes} 分钟内有效 · 仅可使用一次`;
+        if (data.qrSvg) {
+          qrBox.innerHTML = data.qrSvg;
+          qrBox.hidden = false;
+        } else {
+          qrBox.hidden = true;
+          expiry.textContent += ' · 未配置外部 Origin，请手动输入配对码';
+        }
+      } catch (error) {
+        code.textContent = '生成失败';
+        expiry.textContent = String(error && error.message ? error.message : error);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+    document.getElementById('createPairBtn').addEventListener('click', createRemotePairing);
     function fmtSize(bytes) {
       if (!bytes) return '0 B';
       if (bytes < 1024) return bytes + ' B';
