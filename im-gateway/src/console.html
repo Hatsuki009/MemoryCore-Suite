@@ -279,6 +279,7 @@
     <a class="back" href="./room" style="border-color:var(--accent-border);color:var(--accent);">💬 多模型讨论室</a>
     <a class="back" href="./replies" style="border-color:var(--accent-border);color:var(--accent);">📜 会话记录</a>
     <a class="back" href="/ops" style="border-color:var(--accent-border);color:var(--accent);">🖥️ 服务日志</a>
+    <button id="openMobileWizardBtn" type="button" style="border-color:var(--accent-border);color:var(--accent);">📱 手机远程接入</button>
     <span id="backendBadge" class="pill pill-ok">独立运行</span>
     <span class="spacer"></span>
     <div class="theme-switch" title="与 MemoryCore Studio (3737) 同步主题配色">
@@ -2887,6 +2888,252 @@
       }
     }
     loadAll();
+  </script>
+
+  <style>
+    .mw-backdrop { position: fixed; inset: 0; z-index: 9999; background: rgba(0,0,0,0.62); backdrop-filter: blur(4px); display: none; align-items: center; justify-content: center; padding: 16px; }
+    .mw-backdrop.open { display: flex; }
+    .mw-dialog { width: min(560px, 100%); max-height: 90vh; overflow-y: auto; background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 20px; box-shadow: 0 24px 60px rgba(0,0,0,0.45); }
+    .mw-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+    .mw-head h3 { margin: 0; font-size: 17px; }
+    .mw-steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 16px; }
+    .mw-step-pill { text-align: center; font-size: 12px; padding: 6px 4px; border-radius: 8px; border: 1px solid var(--border); opacity: 0.6; }
+    .mw-step-pill.active { opacity: 1; border-color: var(--accent); color: var(--accent); font-weight: 700; }
+    .mw-step-pill.done { opacity: 0.9; border-color: var(--ok, #22c55e); color: var(--ok, #22c55e); }
+    .mw-pane { display: none; }
+    .mw-pane.active { display: block; }
+    .mw-choice { display: flex; flex-direction: column; gap: 8px; margin: 10px 0 14px; }
+    .mw-choice label { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); cursor: pointer; }
+    .mw-choice label:hover { border-color: var(--accent); }
+    .mw-box { padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: rgba(127,127,127,0.06); margin: 10px 0; font-size: 13px; line-height: 1.5; }
+    .mw-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+    .mw-input { width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: transparent; color: inherit; font-size: 13px; box-sizing: border-box; }
+    .mw-qr { display: flex; flex-direction: column; align-items: center; gap: 10px; margin: 12px 0; }
+    .mw-qr svg { width: 200px; height: 200px; background: #fff; padding: 8px; border-radius: 10px; }
+    .mw-code { font-size: 22px; font-weight: 800; letter-spacing: 3px; color: var(--accent); }
+    .mw-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); }
+  </style>
+
+  <div id="mobileWizardBackdrop" class="mw-backdrop" role="dialog" aria-modal="true" aria-label="手机远程接入向导">
+    <div class="mw-dialog">
+      <div class="mw-head">
+        <h3>📱 手机远程接入向导（安卓 / 鸿蒙 / iOS）</h3>
+        <button id="mwCloseBtn" type="button">✕</button>
+      </div>
+      <div class="mw-steps">
+        <div class="mw-step-pill active" data-mw-ind="1">1. 选方式</div>
+        <div class="mw-step-pill" data-mw-ind="2">2. 备通道</div>
+        <div class="mw-step-pill" data-mw-ind="3">3. 启 3737</div>
+        <div class="mw-step-pill" data-mw-ind="4">4. 扫一扫</div>
+      </div>
+
+      <div class="mw-pane active" data-mw-pane="1">
+        <p style="margin:0 0 8px;font-size:13px;">选择手机连接电脑的方式（推荐外网 HTTPS，安卓与鸿蒙浏览器均直接可用）：</p>
+        <div class="mw-choice">
+          <label><input type="radio" name="mwMode" value="cloudflare" checked><div><strong>🌐 外网免费 HTTPS（Cloudflare Tunnel）</strong><div style="font-size:12px;opacity:.75;">免公网 IP，自动生成临时 HTTPS 域名，4G/5G 随时连。</div></div></label>
+          <label><input type="radio" name="mwMode" value="lan"><div><strong>📶 同 Wi-Fi 局域网直连</strong><div style="font-size:12px;opacity:.75;">开启 ALLOW_LAN_HTTP_DEV=1，仅放行 /m* 与远程 API。</div></div></label>
+          <label><input type="radio" name="mwMode" value="https"><div><strong>🔒 已有自定义 HTTPS 反代</strong><div style="font-size:12px;opacity:.75;">填写你自己的 Nginx / Caddy / Tailscale HTTPS 域名。</div></div></label>
+        </div>
+      </div>
+
+      <div class="mw-pane" data-mw-pane="2">
+        <div id="mwStep2Body" class="mw-box">正在检测本机网络与隧道环境…</div>
+      </div>
+
+      <div class="mw-pane" data-mw-pane="3">
+        <div id="mwStep3Summary" class="mw-box">准备应用配置并重启 3737。</div>
+        <div class="mw-row">
+          <button id="mwApplyBtn" type="button" style="border-color:var(--accent-border);color:var(--accent);">🚀 一键应用并重启 3737</button>
+          <span id="mwApplyStatus" style="font-size:12px;opacity:.8;"></span>
+        </div>
+      </div>
+
+      <div class="mw-pane" data-mw-pane="4">
+        <div class="mw-row" style="justify-content:space-between;">
+          <span style="font-size:13px;">用安卓 / 鸿蒙手机扫码或打开下方链接并输入配对码（2 分钟有效）：</span>
+          <button id="mwGenPairBtn" type="button">↻ 重新生成配对码</button>
+        </div>
+        <div id="mwPairResult" class="mw-qr">
+          <div style="font-size:13px;opacity:.75;">点击上方按钮生成配对码与二维码</div>
+        </div>
+      </div>
+
+      <div class="mw-foot">
+        <button id="mwPrevBtn" type="button" disabled>← 上一步</button>
+        <div class="mw-row" style="margin:0;">
+          <button id="mwNextBtn" type="button" style="border-color:var(--accent-border);color:var(--accent);">下一步 →</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function initMobileWizard() {
+      const backdrop = document.getElementById('mobileWizardBackdrop');
+      const openBtn = document.getElementById('openMobileWizardBtn');
+      const closeBtn = document.getElementById('mwCloseBtn');
+      const prevBtn = document.getElementById('mwPrevBtn');
+      const nextBtn = document.getElementById('mwNextBtn');
+      const applyBtn = document.getElementById('mwApplyBtn');
+      const applyStatus = document.getElementById('mwApplyStatus');
+      const genPairBtn = document.getElementById('mwGenPairBtn');
+      const pairResult = document.getElementById('mwPairResult');
+      const step2Body = document.getElementById('mwStep2Body');
+      const step3Summary = document.getElementById('mwStep3Summary');
+      if (!backdrop || !openBtn) return;
+
+      const wiz = { step: 1, mode: 'cloudflare', status: null, lanIp: '', customOrigin: '', trustedProxies: '127.0.0.1' };
+
+      function currentBaseUrl() {
+        if (wiz.mode === 'cloudflare') return wiz.status?.tunnel?.url || '';
+        if (wiz.mode === 'https') return wiz.customOrigin.trim().replace(/\/+$/, '');
+        return wiz.lanIp ? ('http://' + wiz.lanIp + ':3737') : '';
+      }
+
+      async function fetchStatus() {
+        const res = await fetch('/api/v1/im/mobile-wizard/status');
+        wiz.status = await res.json();
+        if (!wiz.lanIp && wiz.status?.lanIps?.length) wiz.lanIp = wiz.status.lanIps[0].address;
+        renderStep();
+      }
+
+      function renderStep2() {
+        const st = wiz.status;
+        if (!st) { step2Body.textContent = '正在检测本机环境…'; return; }
+        if (wiz.mode === 'cloudflare') {
+          if (!st.cloudflared?.installed) {
+            const installCmd = 'winget install --id Cloudflare.cloudflared -e';
+            step2Body.innerHTML = '<div><strong>未检测到 cloudflared</strong></div>'
+              + '<div style="margin-top:6px;">请在 PowerShell 运行以下命令安装后点击「重新检测」：</div>'
+              + '<pre style="margin:8px 0;padding:8px;border-radius:6px;background:rgba(0,0,0,0.25);overflow-x:auto;">' + installCmd + '</pre>'
+              + '<div class="mw-row"><button type="button" id="mwCopyInstallBtn">📋 一键复制命令</button><button type="button" id="mwRecheckBtn">↻ 重新检测</button></div>';
+            document.getElementById('mwCopyInstallBtn')?.addEventListener('click', () => {
+              navigator.clipboard?.writeText(installCmd);
+              toast('已复制安装命令');
+            });
+            document.getElementById('mwRecheckBtn')?.addEventListener('click', () => fetchStatus());
+            return;
+          }
+          if (st.tunnel?.running && st.tunnel?.url) {
+            step2Body.innerHTML = '<div>✅ <strong>临时 HTTPS 隧道已运行</strong></div>'
+              + '<div style="margin-top:6px;word-break:break-all;">外网地址：<code>' + st.tunnel.url + '</code></div>'
+              + '<div class="mw-row"><button type="button" id="mwStopTunnelBtn">⏹ 停止隧道</button></div>';
+            document.getElementById('mwStopTunnelBtn')?.addEventListener('click', async () => {
+              await fetch('/api/v1/im/mobile-wizard/tunnel/stop', { method: 'POST' });
+              await fetchStatus();
+            });
+          } else {
+            step2Body.innerHTML = '<div>✅ 已检测到 <code>cloudflared</code></div>'
+              + '<div style="margin-top:6px;">点击下方按钮启动一条指向 <code>127.0.0.1:3737</code> 的免费临时 HTTPS 隧道：</div>'
+              + '<div class="mw-row"><button type="button" id="mwStartTunnelBtn">🚀 启动临时 HTTPS 隧道</button><span id="mwTunnelMsg" style="font-size:12px;"></span></div>';
+            document.getElementById('mwStartTunnelBtn')?.addEventListener('click', async () => {
+              const btn = document.getElementById('mwStartTunnelBtn');
+              const msg = document.getElementById('mwTunnelMsg');
+              btn.disabled = true;
+              msg.textContent = '正在向 Cloudflare 申请域名（约 3~8 秒）…';
+              const r = await fetch('/api/v1/im/mobile-wizard/tunnel/start', { method: 'POST' });
+              const d = await r.json();
+              if (!d.ok) { msg.textContent = '❌ ' + (d.detail || d.error || '启动失败'); btn.disabled = false; return; }
+              await fetchStatus();
+            });
+          }
+        } else if (wiz.mode === 'lan') {
+          const ips = st.lanIps || [];
+          const opts = ips.map((it) => '<option value="' + it.address + '"' + (it.address === wiz.lanIp ? ' selected' : '') + '>' + it.address + ' (' + it.name + ')</option>').join('');
+          step2Body.innerHTML = '<div><strong>选择本机局域网 IP（手机需连同一 Wi-Fi）：</strong></div>'
+            + '<div style="margin-top:8px;"><select id="mwLanSelect" class="mw-input">' + (opts || '<option value="">未检测到局域网 IP</option>') + '</select></div>'
+            + '<div style="margin-top:6px;font-size:12px;opacity:.8;">手机将访问：<code>http://' + (wiz.lanIp || '<IP>') + ':3737/m/</code></div>';
+          document.getElementById('mwLanSelect')?.addEventListener('change', (e) => { wiz.lanIp = e.target.value; renderStep2(); });
+        } else {
+          step2Body.innerHTML = '<div><strong>填写你的 HTTPS 反代地址（不要带末尾 /）：</strong></div>'
+            + '<input id="mwOriginInput" class="mw-input" style="margin-top:8px;" placeholder="https://mc.example.com" value="' + wiz.customOrigin + '">'
+            + '<div style="margin-top:8px;"><strong>受信反代 IP（本机反代填 127.0.0.1）：</strong></div>'
+            + '<input id="mwProxyInput" class="mw-input" style="margin-top:6px;" value="' + wiz.trustedProxies + '">';
+          document.getElementById('mwOriginInput')?.addEventListener('input', (e) => { wiz.customOrigin = e.target.value; });
+          document.getElementById('mwProxyInput')?.addEventListener('input', (e) => { wiz.trustedProxies = e.target.value; });
+        }
+      }
+
+      function renderStep3() {
+        const base = currentBaseUrl();
+        if (wiz.mode === 'lan') {
+          step3Summary.innerHTML = '将以 <code>ALLOW_LAN_HTTP_DEV=1</code> 重启 <code>3737</code>（仅放行 <code>/m*</code> 与远程 API）。<br>手机访问地址：<code>' + (base ? base + '/m/' : '请先返回上一步选择 IP') + '</code>';
+        } else {
+          step3Summary.innerHTML = '将以受信反代模式重启 <code>3737</code>：<br><code>MEMORYCORE_TRUSTED_PROXIES=' + wiz.trustedProxies + '</code><br><code>MEMORYCORE_REMOTE_ORIGIN=' + (base || '未填写') + '</code>';
+        }
+      }
+
+      async function generatePairing() {
+        pairResult.innerHTML = '<div style="font-size:13px;">正在生成配对码…</div>';
+        const r = await fetch('/api/v1/im/mobile-wizard/pairing', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ baseUrl: currentBaseUrl() }),
+        });
+        const d = await r.json();
+        if (!d.ok) {
+          pairResult.innerHTML = '<div style="color:#f87171;">❌ 生成失败：' + (d.error || '未知错误') + '</div>';
+          return;
+        }
+        pairResult.innerHTML = (d.qrSvg || '')
+          + '<div class="mw-code">' + d.code + '</div>'
+          + '<div style="font-size:12px;word-break:break-all;text-align:center;"><code>' + d.mobileUrl + '</code></div>'
+          + '<button type="button" id="mwCopyUrlBtn">📋 复制手机链接</button>';
+        document.getElementById('mwCopyUrlBtn')?.addEventListener('click', () => {
+          navigator.clipboard?.writeText(d.mobileUrl);
+          toast('已复制手机配对链接');
+        });
+      }
+
+      function renderStep() {
+        document.querySelectorAll('[data-mw-ind]').forEach((el) => {
+          const n = Number(el.dataset.mwInd);
+          el.classList.toggle('active', n === wiz.step);
+          el.classList.toggle('done', n < wiz.step);
+        });
+        document.querySelectorAll('[data-mw-pane]').forEach((el) => {
+          el.classList.toggle('active', Number(el.dataset.mwPane) === wiz.step);
+        });
+        prevBtn.disabled = wiz.step <= 1;
+        nextBtn.textContent = wiz.step >= 4 ? '完成' : '下一步 →';
+        if (wiz.step === 2) renderStep2();
+        if (wiz.step === 3) renderStep3();
+      }
+
+      openBtn.addEventListener('click', () => {
+        wiz.step = 1;
+        applyStatus.textContent = '';
+        backdrop.classList.add('open');
+        renderStep();
+        fetchStatus();
+      });
+      closeBtn.addEventListener('click', () => backdrop.classList.remove('open'));
+      backdrop.addEventListener('click', (e) => { if (e.target === backdrop) backdrop.classList.remove('open'); });
+      document.querySelectorAll('input[name="mwMode"]').forEach((r) => {
+        r.addEventListener('change', () => { if (r.checked) wiz.mode = r.value; });
+      });
+      prevBtn.addEventListener('click', () => { if (wiz.step > 1) { wiz.step -= 1; renderStep(); } });
+      nextBtn.addEventListener('click', () => {
+        if (wiz.step >= 4) { backdrop.classList.remove('open'); return; }
+        wiz.step += 1;
+        renderStep();
+        if (wiz.step === 4) void generatePairing();
+      });
+      applyBtn.addEventListener('click', async () => {
+        applyBtn.disabled = true;
+        applyStatus.textContent = '正在重启 3737…';
+        const r = await fetch('/api/v1/im/mobile-wizard/apply', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ mode: wiz.mode, origin: currentBaseUrl(), trustedProxies: wiz.trustedProxies }),
+        });
+        const d = await r.json();
+        applyBtn.disabled = false;
+        if (!d.ok) { applyStatus.textContent = '❌ ' + (d.error || '应用失败'); return; }
+        applyStatus.textContent = '✅ 3737 已就绪，请点「下一步」扫码配对';
+      });
+      genPairBtn.addEventListener('click', () => { void generatePairing(); });
+    })();
   </script>
 </body>
 </html>

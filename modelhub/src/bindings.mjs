@@ -41,7 +41,9 @@ export function bindingsPath(dataDir) {
 }
 
 export function normalizeClientId(raw) {
-  return sanitizeId(String(raw ?? '').toLowerCase());
+  const id = sanitizeId(String(raw ?? '').toLowerCase());
+  if (id === 'fishmem-studio') return 'memorycore-studio';
+  return id;
 }
 
 /** 规范化工作区路径/键（用于跨大小写/斜杠精确匹配）。 */

@@ -41,6 +41,7 @@ const ALLOWED_TEST_ONLY = new Map([
   ['src/retrieve.mjs#filterAlive', '纯函数零件导出（生产在 retrieve 主循环内联判断 it.dead）'],
   ['src/text.mjs#isHardToken', '硬标识判定纯函数零件导出（由 text.test.mjs 覆盖边界正则）'],
   ['src/usegate.mjs#markReferenced', '总工裁决暂留（2026-12-02）：待 P1 成本/有用率账本与异步引用归因规格落地后统一接线，保留 API 与 6 条单测'],
+  ['src/persona-v2.mjs#applyPersonaBudget', 'Persona v2 预算裁切纯函数导出（由 test/persona-v2.test.mjs 覆盖单测）'],
 ]);
 
 function listFiles(dir, extFilter) {

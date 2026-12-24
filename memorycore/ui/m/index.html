@@ -77,6 +77,14 @@
 
         <div id="timeline" class="timeline" aria-live="polite"></div>
 
+        <div id="quickCommands" class="quick-commands" role="toolbar" aria-label="快捷指令">
+          <button type="button" data-cmd="/继续">/继续</button>
+          <button type="button" data-cmd="/new">/new</button>
+          <button type="button" data-cmd="/角色">/角色</button>
+          <button type="button" data-cmd="/状态">/状态</button>
+          <button type="button" data-cmd="/帮助">/帮助</button>
+        </div>
+
         <form id="commandForm" class="composer">
           <textarea id="commandText" rows="2" maxlength="20000" placeholder="发送一条指令…" required></textarea>
           <div class="composer-actions">
@@ -125,6 +133,10 @@
     </nav>
   </div>
 
+  <div id="imageLightbox" class="lightbox" hidden role="dialog" aria-modal="true" aria-label="图片预览">
+    <button id="closeLightbox" class="lightbox-close" type="button" aria-label="关闭预览">✕</button>
+    <img id="lightboxImg" alt="预览图片">
+  </div>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
   <script type="module" src="/m/app.js"></script>
 </body>

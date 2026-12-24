@@ -23,6 +23,9 @@ const state = {
   activeTab: 'sessions',
   timelines: new Map(),
   stream: null,
+  lastEventAt: 0,
+  reconnectTimer: null,
+  reconnectDelay: 1200,
   toastTimer: null,
 };
 
@@ -122,6 +125,13 @@ function approvalBadge() {
   const badge = $('#approvalBadge');
   badge.hidden = count === 0;
   badge.textContent = String(count);
+  document.title = count > 0 ? `(${count}) MemoryCore Remote` : 'MemoryCore Remote';
+  if (typeof navigator.setAppBadge === 'function') {
+    (count > 0 ? navigator.setAppBadge(count) : navigator.clearAppBadge?.()).catch?.(() => {});
+  }
+  if (nativeBridge && typeof nativeBridge.setBadge === 'function') {
+    try { nativeBridge.setBadge(count); } catch {}
+  }
 }
 
 function renderSessions() {
@@ -278,6 +288,121 @@ function appendTimeline(sessionId, item) {
   if (state.selectedId === sessionId) renderTimeline();
 }
 
+function isSafeImageUrl(url) {
+  const s = String(url || '').trim();
+  return /^(https?:\/\/|\/|data:image\/(png|jpeg|jpg|webp|gif|svg\+xml);base64,)/i.test(s);
+}
+
+function openLightbox(src) {
+  if (!isSafeImageUrl(src)) return;
+  $('#lightboxImg').src = src;
+  $('#imageLightbox').hidden = false;
+}
+
+function closeLightbox() {
+  $('#imageLightbox').hidden = true;
+  $('#lightboxImg').removeAttribute('src');
+}
+
+function renderRichMessage(node, text, extraImages = []) {
+  const raw = String(text || '');
+  const images = [];
+  for (const img of Array.isArray(extraImages) ? extraImages : []) {
+    const url = typeof img === 'string' ? img : (img?.url || img?.src || '');
+    if (isSafeImageUrl(url)) images.push(url);
+  }
+  const fenceRe = /```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g;
+  const imgRe = /!\[([^\]]*)\]\(([^)\s]+)\)/g;
+  let lastIndex = 0;
+  let match;
+
+  function appendPlainText(chunk) {
+    if (!chunk) return;
+    let imgLast = 0;
+    let imgMatch;
+    while ((imgMatch = imgRe.exec(chunk)) !== null) {
+      const before = chunk.slice(imgLast, imgMatch.index);
+      if (before) {
+        const p = document.createElement('span');
+        p.textContent = before;
+        node.append(p);
+      }
+      if (isSafeImageUrl(imgMatch[2])) images.push(imgMatch[2]);
+      imgLast = imgRe.lastIndex;
+    }
+    const rest = chunk.slice(imgLast);
+    if (rest) {
+      const p = document.createElement('span');
+      p.textContent = rest;
+      node.append(p);
+    }
+  }
+
+  const shouldCollapse = raw.length > 900 && !raw.includes('```');
+  if (shouldCollapse) {
+    const body = document.createElement('div');
+    body.className = 'msg-collapsible collapsed';
+    appendPlainText(raw);
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'msg-expand-btn';
+    toggle.textContent = `展开全文（${raw.length} 字）`;
+    toggle.addEventListener('click', () => {
+      const collapsed = body.classList.toggle('collapsed');
+      toggle.textContent = collapsed ? `展开全文（${raw.length} 字）` : '收起';
+    });
+    while (node.firstChild) body.append(node.firstChild);
+    node.append(body, toggle);
+  } else {
+    while ((match = fenceRe.exec(raw)) !== null) {
+      appendPlainText(raw.slice(lastIndex, match.index));
+      const wrap = document.createElement('div');
+      wrap.className = 'code-block';
+      const head = document.createElement('div');
+      head.className = 'code-block-head';
+      const lang = document.createElement('span');
+      lang.textContent = match[1] || 'code';
+      const copyBtn = document.createElement('button');
+      copyBtn.type = 'button';
+      copyBtn.className = 'code-copy-btn';
+      copyBtn.textContent = '复制';
+      const codeText = match[2];
+      copyBtn.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(codeText);
+          copyBtn.textContent = '已复制';
+          setTimeout(() => { copyBtn.textContent = '复制'; }, 1500);
+        } catch {
+          toast('复制失败');
+        }
+      });
+      head.append(lang, copyBtn);
+      const pre = document.createElement('pre');
+      const code = document.createElement('code');
+      code.textContent = codeText;
+      pre.append(code);
+      wrap.append(head, pre);
+      node.append(wrap);
+      lastIndex = fenceRe.lastIndex;
+    }
+    appendPlainText(raw.slice(lastIndex));
+  }
+
+  if (images.length) {
+    const gallery = document.createElement('div');
+    gallery.className = 'msg-gallery';
+    for (const url of [...new Set(images)].slice(0, 12)) {
+      const img = document.createElement('img');
+      img.src = url;
+      img.loading = 'lazy';
+      img.alt = '附件图片';
+      img.addEventListener('click', () => openLightbox(url));
+      gallery.append(img);
+    }
+    node.append(gallery);
+  }
+}
+
 function renderTimeline() {
   const session = state.sessions.find((entry) => entry.id === state.selectedId);
   const container = $('#timeline');
@@ -294,7 +419,7 @@ function renderTimeline() {
   for (const item of timeline) {
     const node = document.createElement('div');
     node.className = `message ${item.kind || 'assistant'}`;
-    node.textContent = item.text || '';
+    renderRichMessage(node, item.text || '', item.images || item.media || []);
     container.append(node);
   }
   container.scrollTop = container.scrollHeight;
@@ -375,7 +500,7 @@ function handleEvent(event) {
         appendTimeline(sessionId, { kind: data.kind === 'thought' ? 'thought' : 'stage', text: data.text, at: data.at });
       } else if (type === 'assistant.message') {
         session.lastMessage = { text: data.text, at: data.at || Date.now() };
-        appendTimeline(sessionId, { kind: 'assistant', text: data.text, at: data.at });
+        appendTimeline(sessionId, { kind: 'assistant', text: data.text, images: data.images || data.media || [], at: data.at });
       } else if (type === 'task.completed' || type === 'task.failed' || type === 'task.aborted') {
         session.status = type === 'task.completed' ? 'idle' : (type === 'task.failed' ? 'failed' : 'idle');
         session.activeTask = null;
@@ -395,19 +520,44 @@ function handleEvent(event) {
 }
 
 function connectStream() {
+  clearTimeout(state.reconnectTimer);
   state.stream?.close();
   setConnection('connecting');
   const stream = new EventSource('/api/remote/v1/stream');
   state.stream = stream;
-  stream.onopen = () => setConnection('online');
-  stream.onerror = () => setConnection('offline');
+  stream.onopen = () => {
+    state.lastEventAt = Date.now();
+    state.reconnectDelay = 1200;
+    setConnection('online');
+  };
+  stream.onerror = () => {
+    setConnection('offline');
+    if (document.visibilityState === 'visible' && state.me) {
+      clearTimeout(state.reconnectTimer);
+      state.reconnectTimer = setTimeout(() => {
+        if (state.stream?.readyState !== EventSource.OPEN) connectStream();
+      }, state.reconnectDelay);
+      state.reconnectDelay = Math.min(state.reconnectDelay * 1.8, 12000);
+    }
+  };
   stream.onmessage = (message) => {
+    state.lastEventAt = Date.now();
     try {
       handleEvent(JSON.parse(message.data));
     } catch {
       return;
     }
   };
+}
+
+function resumeForeground() {
+  if (!state.me || document.visibilityState !== 'visible') return;
+  const stale = !state.stream || state.stream.readyState !== EventSource.OPEN || (Date.now() - state.lastEventAt > 25000);
+  if (stale) {
+    state.reconnectDelay = 1200;
+    connectStream();
+  }
+  Promise.all([refreshSessions(), refreshApprovals()]).catch(() => {});
 }
 
 async function refreshSessions() {
@@ -467,27 +617,34 @@ async function scanNativePairing() {
   }
 }
 
+async function dispatchCommand(text) {
+  const clean = String(text || '').trim();
+  if (!clean || !state.selectedId) return;
+  const requestId = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  $('#sendCommand').disabled = true;
+  appendTimeline(state.selectedId, { kind: 'user', text: clean, at: Date.now() });
+  try {
+    await api(`/api/remote/v1/sessions/${encodeURIComponent(state.selectedId)}/command`, {
+      method: 'POST',
+      headers: { 'idempotency-key': requestId },
+      body: { text: clean, requestId },
+    });
+    return true;
+  } catch (error) {
+    toast(errorText(error));
+    return false;
+  } finally {
+    $('#sendCommand').disabled = false;
+  }
+}
+
 async function sendCommand(event) {
   event.preventDefault();
   const input = $('#commandText');
   const text = input.value.trim();
   if (!text || !state.selectedId) return;
-  const requestId = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
-  $('#sendCommand').disabled = true;
-  appendTimeline(state.selectedId, { kind: 'user', text, at: Date.now() });
-  try {
-    await api(`/api/remote/v1/sessions/${encodeURIComponent(state.selectedId)}/command`, {
-      method: 'POST',
-      headers: { 'idempotency-key': requestId },
-      body: { text, requestId },
-    });
-    input.value = '';
-  } catch (error) {
-    toast(errorText(error));
-    input.value = text;
-  } finally {
-    $('#sendCommand').disabled = false;
-  }
+  const ok = await dispatchCommand(text);
+  if (ok) input.value = '';
 }
 
 async function abortCurrent() {
@@ -566,6 +723,18 @@ function bindEvents() {
   for (const button of document.querySelectorAll('.bottom-nav button')) {
     button.addEventListener('click', () => showTab(button.dataset.tab));
   }
+  for (const button of document.querySelectorAll('#quickCommands button')) {
+    button.addEventListener('click', () => { void dispatchCommand(button.dataset.cmd); });
+  }
+  $('#closeLightbox').addEventListener('click', closeLightbox);
+  $('#imageLightbox').addEventListener('click', (event) => {
+    if (event.target === $('#imageLightbox')) closeLightbox();
+  });
+  document.addEventListener('visibilitychange', resumeForeground);
+  window.addEventListener('online', resumeForeground);
+  window.__memorycoreOpenSession = (sessionId) => {
+    if (sessionId && state.sessions.some((item) => item.id === sessionId)) openSession(sessionId);
+  };
   $('#revokeDevice').addEventListener('click', revokeDevice);
 }
 

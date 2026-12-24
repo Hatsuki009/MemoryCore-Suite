@@ -23,6 +23,9 @@ export function safeSessionId(sessionId) {
  */
 export function createSessionStore(opts) {
   const stateDir = path.resolve(opts.stateDir);
+  const archiveDir = path.join(stateDir, 'archive');
+  const maxActiveSessions = Number.isInteger(opts?.maxActiveSessions) ? opts.maxActiveSessions : 100;
+  const archiveAfterMs = Number.isFinite(opts?.archiveAfterMs) ? opts.archiveAfterMs : 7 * 86400000;
 
   /**
    * @param {string} sessionId
@@ -32,23 +35,62 @@ export function createSessionStore(opts) {
   }
 
   /**
-   * 读取会话状态（不存在返回初始空态）。
+   * @param {string} sessionId
+   */
+  function archiveFileOf(sessionId) {
+    return path.join(archiveDir, `${safeSessionId(sessionId)}.json`);
+  }
+
+  function sweepArchive() {
+    if (!fs.existsSync(stateDir)) return;
+    let names;
+    try {
+      names = fs.readdirSync(stateDir).filter((n) => n.endsWith('.json'));
+    } catch {
+      return;
+    }
+    if (names.length <= maxActiveSessions) return;
+    const cutoff = Date.now() - archiveAfterMs;
+    for (const name of names) {
+      const full = path.join(stateDir, name);
+      try {
+        const st = fs.statSync(full);
+        if (st.mtimeMs >= cutoff) continue;
+        const parsed = JSON.parse(fs.readFileSync(full, 'utf8'));
+        if (parsed?.checkpoint && typeof parsed.checkpoint === 'object') continue;
+        fs.mkdirSync(archiveDir, { recursive: true });
+        fs.renameSync(full, path.join(archiveDir, name));
+      } catch {
+        // ignore single-file errors
+      }
+    }
+  }
+
+  sweepArchive();
+
+  /**
+   * 读取会话状态（不存在返回初始空态；若已归档则从 archive 恢复读取）。
    * @param {string} sessionId
    */
   function get(sessionId) {
-    const p = fileOf(sessionId);
+    let p = fileOf(sessionId);
     if (!fs.existsSync(p)) {
-      return {
-        sessionId: safeSessionId(sessionId),
-        clientId: 'default',
-        label: '',
-        keepTurnsOverride: null,
-        rollingSummary: '',
-        summarizedCount: 0,
-        updatedAt: null,
-        checkpoint: null,
-        mcpStats: null,
-      };
+      const archived = archiveFileOf(sessionId);
+      if (fs.existsSync(archived)) {
+        p = archived;
+      } else {
+        return {
+          sessionId: safeSessionId(sessionId),
+          clientId: 'default',
+          label: '',
+          keepTurnsOverride: null,
+          rollingSummary: '',
+          summarizedCount: 0,
+          updatedAt: null,
+          checkpoint: null,
+          mcpStats: null,
+        };
+      }
     }
     try {
       const parsed = JSON.parse(fs.readFileSync(p, 'utf8'));

@@ -2,7 +2,7 @@
 
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -183,6 +183,26 @@ export function createModelHubServer(opts = {}) {
   }
   const dataDir = resolve(opts.dataDir ?? join(REPO_ROOT, 'data'));
   ensureDataDir(dataDir);
+  if (opts.magpie) {
+    const providersFile = join(dataDir, 'providers.json');
+    const aliasesFile = join(dataDir, 'aliases.json');
+    if (!existsSync(providersFile) && !existsSync(aliasesFile)) {
+      writeFileSync(providersFile, JSON.stringify([
+        {
+          id: 'magpie',
+          name: 'Magpie Local',
+          protocol: 'openai',
+          baseUrl: 'http://127.0.0.1:3425/v1',
+          enabled: true,
+          models: ['chat-fast', 'chat-pro'],
+        },
+      ], null, 2), 'utf8');
+      writeFileSync(aliasesFile, JSON.stringify([
+        { id: 'chat-fast', name: 'Chat Fast', strategy: 'priority', targets: [{ providerId: 'magpie', model: 'chat-fast' }] },
+        { id: 'chat-pro', name: 'Chat Pro', strategy: 'priority', targets: [{ providerId: 'magpie', model: 'chat-pro' }] },
+      ], null, 2), 'utf8');
+    }
+  }
   // 首次启动即初始化骨架文件，方便用户查看与备份
   loadProviders(dataDir);
   loadAliases(dataDir);
@@ -716,6 +736,20 @@ export function createModelHubServer(opts = {}) {
         const aliases = loadAliases(dataDir);
         const addr = server.address();
         const actualPort = typeof addr === 'object' && addr ? addr.port : port;
+        const view = urlObj.searchParams.get('view') || '';
+        if (view === 'bindings') {
+          return sendJson(res, 200, {
+            ok: true,
+            providers: providers.map((p) => ({
+              id: p.id,
+              name: p.name,
+              enabled: p.enabled !== false,
+            })),
+            aliases,
+            catalog: buildCatalog(providers, aliases),
+            bindings: buildBindingsView(loadBindings(dataDir)),
+          }, corsHeaders);
+        }
         const todayLedger = queryLedger(dataDir, { range: 'today', limit: 1 });
         const weekLedger = queryLedger(dataDir, { range: '7d', limit: 1 });
         return sendJson(res, 200, {

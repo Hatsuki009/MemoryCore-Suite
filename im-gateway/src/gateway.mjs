@@ -14,6 +14,8 @@ import { formatImReply, redactOutboundText, splitImReplyChunks } from './redact.
 import { createRoomEngine } from './room-engine.mjs';
 import { createSessionController } from './session-controller.mjs';
 import { createControlPlane } from './control-plane.mjs';
+import { createWorkspaceApprovalProvider } from './workspace-approvals.mjs';
+import { createMobileWizard } from './mobile-wizard.mjs';
 
 const CONSOLE_HTML_PATH = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 'console.html');
 const ROOM_HTML_PATH = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 'room.html');
@@ -1311,7 +1313,12 @@ export function createImGateway(opts) {
     }
   }
 
-  const approvalProviders = [];
+  const mobileWizard = createMobileWizard();
+  const workspaceApprovals = createWorkspaceApprovalProvider({
+    source: 'codex',
+    onEvent: (event) => controlPlane?.notifyApprovalEvent(event),
+  });
+  const approvalProviders = [workspaceApprovals];
   if (typeof dshEngine.listApprovals === 'function' && typeof dshEngine.resolveApprovalById === 'function') {
     approvalProviders.push({
       source: 'dsh',
@@ -1537,6 +1544,45 @@ export function createImGateway(opts) {
           return;
         }
 
+        // 手机远程接入 4 步向导（仅限本机回环管理台调用）
+        if (url.pathname.startsWith('/api/v1/im/mobile-wizard')) {
+          if (!isLoopbackAddress(req.socket.remoteAddress)) {
+            sendJson(res, 403, { ok: false, error: 'loopback_only' });
+            return;
+          }
+          if (req.method === 'GET' && url.pathname === '/api/v1/im/mobile-wizard/status') {
+            sendJson(res, 200, await mobileWizard.getStatus());
+            return;
+          }
+          if (req.method === 'POST' && url.pathname === '/api/v1/im/mobile-wizard/tunnel/start') {
+            const out = await mobileWizard.startTunnel();
+            sendJson(res, out.status || 200, out);
+            return;
+          }
+          if (req.method === 'POST' && url.pathname === '/api/v1/im/mobile-wizard/tunnel/stop') {
+            const out = mobileWizard.stopTunnel();
+            sendJson(res, out.status || 200, out);
+            return;
+          }
+          if (req.method === 'POST' && (url.pathname === '/api/v1/im/mobile-wizard/apply' || url.pathname === '/api/v1/im/mobile-wizard/pairing')) {
+            let body = {};
+            try {
+              const raw = await readRawBody(req);
+              body = JSON.parse(raw.toString('utf8') || '{}');
+            } catch {
+              sendJson(res, 400, { ok: false, error: 'invalid_json' });
+              return;
+            }
+            const out = url.pathname.endsWith('/apply')
+              ? await mobileWizard.applyStudioConfig(body)
+              : await mobileWizard.createPairing(body);
+            sendJson(res, out.status || 200, out);
+            return;
+          }
+          sendJson(res, 404, { ok: false, error: 'not_found' });
+          return;
+        }
+
         if (url.pathname.startsWith('/api/v1/im/control')) {
           if (!isLoopbackAddress(req.socket.remoteAddress)) {
             sendJson(res, 403, { ok: false, error: 'loopback_only' });
@@ -1552,6 +1598,19 @@ export function createImGateway(opts) {
           }
           if (req.method === 'GET' && url.pathname === '/api/v1/im/control/approvals') {
             sendJson(res, 200, { ok: true, items: await controlPlane.listApprovals() });
+            return;
+          }
+          if (req.method === 'POST' && url.pathname === '/api/v1/im/control/approvals/request') {
+            let body = {};
+            try {
+              const raw = await readRawBody(req);
+              body = JSON.parse(raw.toString('utf8') || '{}');
+            } catch {
+              sendJson(res, 400, { ok: false, error: 'invalid_json' });
+              return;
+            }
+            const out = workspaceApprovals.request(body);
+            sendJson(res, out.status, out.ok ? { ok: true, approval: out.approval } : { ok: false, error: out.error });
             return;
           }
           const sessionActionMatch = /^\/api\/v1\/im\/control\/sessions\/([^/]+)\/(command|abort|memory-mode)$/.exec(url.pathname);
@@ -1581,6 +1640,16 @@ export function createImGateway(opts) {
           }
           const approvalMatch = /^\/api\/v1\/im\/control\/approvals\/([^/]+)$/.exec(url.pathname);
           if (approvalMatch) {
+            const approvalId = decodeURIComponent(approvalMatch[1]);
+            if (req.method === 'GET') {
+              const item = workspaceApprovals.get(approvalId);
+              if (!item) {
+                sendJson(res, 404, { ok: false, error: 'approval_not_found' });
+                return;
+              }
+              sendJson(res, 200, { ok: true, approval: item });
+              return;
+            }
             if (req.method !== 'POST') {
               sendJson(res, 405, { ok: false, error: 'method_not_allowed' });
               return;

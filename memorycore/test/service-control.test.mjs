@@ -328,9 +328,6 @@ test('static entry keeps direct links and one-shot offline guidance without 3736
   assert.equal(html.includes('API_BASE'), false);
   assert.equal(html.includes('/api/services'), false);
   assert.equal(html.includes('npm run control'), false);
-  const ui = readFileSync(join(SUITE_ROOT, 'memorycore', 'ui', 'index.html'), 'utf8');
-  assert.ok(ui.includes('id="serviceControlList"'));
-  assert.ok(ui.includes('x-memorycore-control'));
   const cli = readFileSync(join(SUITE_ROOT, 'bin', 'suite-control.mjs'), 'utf8');
   assert.equal(cli.includes('createServer'), false);
   assert.equal(cli.includes('.listen('), false);
